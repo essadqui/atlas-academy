@@ -1,0 +1,57 @@
+import { Loader } from 'lucide-react';
+import { LangProvider } from './lib/lang';
+import { ToastProvider } from './lib/toast';
+import { AuthProvider, useAuth } from './lib/auth';
+import { useRoute } from './lib/router';
+import AdminShell from './components/AdminShell';
+import PublicShell from './components/PublicShell';
+import Login from './components/Login';
+import Dashboard from './components/Dashboard';
+import Timetable from './components/Timetable';
+import PlacementTest from './components/PlacementTest';
+import { useLang } from './lib/lang';
+
+function Splash() {
+  const { t } = useLang();
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 font-sans text-slate-500">
+      <Loader size={22} className="animate-spin text-brand" />
+      <span className="text-sm">{t.auth.checking}</span>
+    </div>
+  );
+}
+
+function Routes() {
+  const { isStaff, loading } = useAuth();
+  const [path, go] = useRoute();
+
+  // Public: the placement test is reachable by anyone (staff see it inside the admin layout)
+  if (path === '/test') {
+    return isStaff ? (
+      <AdminShell path={path} go={go}><PlacementTest staff goDashboard={() => go('/')} /></AdminShell>
+    ) : (
+      <PublicShell go={go}><PlacementTest /></PublicShell>
+    );
+  }
+
+  // Private: dashboard + timetable (and all financial KPIs) require a staff session
+  if (loading) return <Splash />;
+  if (!isStaff) return <Login go={go} />;
+  return (
+    <AdminShell path={path} go={go}>
+      {path === '/timetable' ? <Timetable /> : <Dashboard />}
+    </AdminShell>
+  );
+}
+
+export default function App() {
+  return (
+    <LangProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <Routes />
+        </AuthProvider>
+      </ToastProvider>
+    </LangProvider>
+  );
+}

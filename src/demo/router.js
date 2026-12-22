@@ -1,0 +1,8 @@
+import { useCallback, useState } from 'react';
+
+/** State-only router (a published page can't change its URL path) */
+export function useRoute() {
+  const [path, setPath] = useState('/');
+  const go = useCallback((to) => { setPath(['/', '/timetable', '/test'].includes(to) ? to : '/'); window.scrollTo(0, 0); }, []);
+  return [path, go];
+}

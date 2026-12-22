@@ -1,0 +1,124 @@
+/* In-memory stand-in for src/lib/db.js (used only by the demo build). */
+const D = 864e5;
+const iso = (ago) => new Date(Date.now() - ago * D).toISOString();
+const ymd = (ahead) => new Date(Date.now() + ahead * D).toISOString().slice(0, 10);
+let seq = 1000;
+const uid = () => 'demo-' + ++seq;
+const wait = () => new Promise((r) => setTimeout(r, 250));
+
+const listeners = new Set();
+export const subscribe = (f) => { listeners.add(f); return () => listeners.delete(f); };
+const emit = () => listeners.forEach((f) => f());
+
+export function errKind(e) {
+  const m = String(e?.message || '');
+  if (e?.code === '23P01') return 'conflict';
+  if (m.includes('session_full')) return 'full';
+  if (m.includes('already_enrolled')) return 'already';
+  return 'generic';
+}
+
+/* title, track, level, teacher, room, day, start, dur, cap, enrolled, price */
+const S = [
+  ['German B1', 'German', 'B1', 'Karim Benali', 1, 0, 540, 90, 16, 14, 650], ['French Communication', 'French', 'B1', 'Nadia Fassi', 2, 0, 540, 90, 14, 12, 600],
+  ['Web Dev Bootcamp', 'Web Dev', null, 'Youssef Amrani', 5, 0, 840, 180, 20, 18, 900], ['English IELTS', 'English', 'B2', 'Sarah Mitchell', 3, 0, 1080, 90, 12, 12, 700],
+  ['Spanish A2', 'Spanish', 'A2', 'Carlos Ruiz', 4, 1, 600, 90, 14, 9, 550], ['German A2', 'German', 'A2', 'Karim Benali', 1, 1, 1080, 90, 16, 11, 600],
+  ['French DELF B2', 'French', 'B2', 'Imane Tazi', 2, 1, 1080, 90, 12, 10, 700], ['German B1', 'German', 'B1', 'Karim Benali', 1, 2, 540, 90, 16, 14, 650],
+  ['French Communication', 'French', 'B1', 'Nadia Fassi', 2, 2, 540, 90, 14, 12, 600], ['English Business', 'English', 'B2', 'Sarah Mitchell', 3, 2, 660, 90, 12, 8, 750],
+  ['Web Dev Bootcamp', 'Web Dev', null, 'Youssef Amrani', 5, 2, 1020, 180, 20, 18, 900], ['Spanish A2', 'Spanish', 'A2', 'Carlos Ruiz', 4, 3, 600, 90, 14, 9, 550],
+  ['English IELTS', 'English', 'B2', 'Sarah Mitchell', 3, 3, 1080, 90, 12, 12, 700], ['French DELF B2', 'French', 'B2', 'Imane Tazi', 2, 3, 1080, 90, 12, 10, 700],
+  ['Web Dev Lab', 'Web Dev', null, 'Youssef Amrani', 6, 4, 840, 120, 20, 15, 900], ['German A2', 'German', 'A2', 'Karim Benali', 1, 4, 1080, 90, 16, 11, 600],
+  ['English Kids', 'English', 'A1', 'Sarah Mitchell', 3, 5, 600, 120, 15, 13, 500], ['German Intensive', 'German', 'B1', 'Karim Benali', 1, 5, 600, 180, 16, 15, 800],
+  ['Spanish Conversation', 'Spanish', 'B1', 'Carlos Ruiz', 4, 5, 840, 90, 14, 7, 550]
+];
+let sessions = S.map((r, i) => ({ id: 's' + i, title: r[0], track: r[1], level: r[2], teacher: r[3], room: r[4], day: r[5], start: r[6], dur: r[7], cap: r[8], enrolled: r[9], price: r[10] }));
+
+let students = [];
+let payments = [];
+const addStudent = (o) => { const s = { id: uid(), session_id: null, level: null, due_date: null, source: 'staff', status: 'active', registered_at: iso(5), ...o }; students.push(s); return s; };
+const addPay = (sid, amount, ago, method = 'cash') => payments.push({ id: uid(), student_id: sid, amount, method, paid_at: iso(ago) });
+
+[
+  ['Yasmine El Idrissi', '06 12 34 56 78', 'German', 'B1', 'German B1', 4800, 20, 'staff', 2, 4800],
+  ['Omar Benjelloun', '06 61 22 33 44', 'Web Dev', null, 'Web Dev', 9500, 10, 'staff', 3, 4750],
+  ['Salma Aït Taleb', '06 70 11 22 33', 'French', 'B1', 'French B1', 3200, 5, 'placement_test', 4, 3200],
+  ['Mehdi Raji', '06 55 44 33 22', 'English', 'B2', 'English B2', 5400, -6, 'staff', 16, 0],
+  ['Khadija Bouhssini', '06 18 29 38 47', 'German', 'B1', 'German B1', 4800, -2, 'staff', 18, 2400],
+  ['Anas Lamrani', '06 99 88 77 66', 'Web Dev', null, 'Web Dev', 9500, 25, 'staff', 6, 9500],
+  ['Imane Zahraoui', '06 41 52 63 74', 'Spanish', 'A2', 'Spanish A2', 3600, 9, 'placement_test', 1, 0]
+].forEach(([full_name, phone, language, level, track, fee, due, source, ago, paid]) => {
+  const s = addStudent({ full_name, phone, language, level, track, tuition_fee: fee, due_date: ymd(due), source, registered_at: iso(ago), status: paid ? 'active' : 'pending' });
+  if (paid) addPay(s.id, paid, ago);
+});
+
+let seed = 42;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const NAMES = ['Hamza Ouazzani', 'Lina Berrada', 'Reda Chraibi', 'Meryem Alaoui', 'Ayoub Kettani', 'Sofia Benkirane', 'Zakaria Mouline', 'Nour El Fassi'];
+const LANGS = ['German', 'French', 'English', 'Spanish', 'Web Dev'];
+const FEES = [3600, 4800, 5400, 3200, 9500];
+for (let m = 1; m <= 5; m++) {
+  for (let k = 0; k < 6; k++) {
+    const i = Math.floor(rnd() * 5);
+    const now = new Date();
+    const due = new Date(now.getFullYear(), now.getMonth() - m, 12);
+    const ago = (Date.now() - due.getTime()) / D;
+    const paid = rnd() < 0.82 ? FEES[i] : rnd() < 0.5 ? FEES[i] / 2 : 0;
+    const s = addStudent({ full_name: NAMES[(m * 6 + k) % 8], phone: '06 10 00 0' + m + k + '0', language: LANGS[i], level: i < 4 ? 'B1' : null, track: LANGS[i] + (i < 4 ? ' B1' : ''), tuition_fee: FEES[i], due_date: due.toISOString().slice(0, 10), registered_at: iso(ago + 20) });
+    if (paid) addPay(s.id, paid, ago + 3);
+  }
+}
+
+const view = (s) => {
+  const paid = payments.filter((p) => p.student_id === s.id).reduce((a, p) => a + p.amount, 0);
+  const late = s.due_date && s.due_date < ymd(0);
+  const ps = s.tuition_fee <= 0 || paid >= s.tuition_fee ? 'Paid' : paid > 0 && !late ? 'Partial' : paid > 0 || late ? 'Overdue' : 'Pending';
+  return { ...s, paid, payment_status: ps };
+};
+
+/* ---- same API as src/lib/db.js ---- */
+export const dashboardData = async () => {
+  await wait();
+  return {
+    students: students.map(view).sort((a, b) => b.registered_at.localeCompare(a.registered_at)),
+    payments: payments.map(({ id, student_id, amount, paid_at }) => ({ id, student_id, amount, paid_at })),
+    sessions: sessions.map(({ cap, enrolled }) => ({ cap, enrolled }))
+  };
+};
+export const fetchSessions = async () => { await wait(); return sessions.map((s) => ({ ...s })); };
+export const insertSession = async (s) => {
+  await wait();
+  if (sessions.some((x) => x.day === s.day && x.start < s.start + s.dur && s.start < x.start + x.dur && (x.room === s.room || x.teacher === s.teacher))) throw Object.assign(new Error('conflict'), { code: '23P01' });
+  const row = { id: uid(), ...s };
+  sessions.push(row);
+  emit();
+  return row;
+};
+export const updateSession = async (id, patch) => { await wait(); sessions = sessions.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
+export const deleteSession = async (id) => { await wait(); sessions = sessions.filter((s) => s.id !== id); emit(); };
+export const insertStudent = async (s) => { await wait(); const r = addStudent({ ...s, registered_at: new Date().toISOString() }); emit(); return r; };
+export const updateStudent = async (id, patch) => { await wait(); students = students.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
+export const fetchStudentPayments = async (id) => payments.filter((p) => p.student_id === id).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+export const insertPayment = async (p) => {
+  await wait();
+  payments.push({ id: uid(), paid_at: new Date().toISOString(), ...p });
+  students = students.map((s) => (s.id === p.student_id && s.status === 'pending' ? { ...s, status: 'active' } : s));
+  emit();
+};
+export const listOpenSessions = async (track) => {
+  await wait();
+  return sessions.filter((s) => s.track === track && s.enrolled < s.cap).map((s) => ({ id: s.id, title: s.title, track: s.track, level: s.level, day: s.day, start_min: s.start, dur_min: s.dur, seats_left: s.cap - s.enrolled, price_mad: s.price }));
+};
+export const savePlacementResult = async () => uid();
+export const enrollStudent = async (e) => {
+  await wait();
+  if (!/^\+?[0-9 ()-]{8,20}$/.test(e.phone)) throw new Error('invalid_phone');
+  const s = e.sessionId ? sessions.find((x) => x.id === e.sessionId) : null;
+  if (s) {
+    if (students.some((x) => x.phone === e.phone && x.session_id === s.id)) throw new Error('already_enrolled');
+    if (s.enrolled >= s.cap) throw new Error('session_full');
+    sessions = sessions.map((x) => (x.id === s.id ? { ...x, enrolled: x.enrolled + 1 } : x));
+  }
+  const r = addStudent({ full_name: e.name, phone: e.phone, language: e.language, level: e.level, track: e.language + ' ' + e.level, session_id: s ? s.id : null, status: 'pending', tuition_fee: s ? s.price * 3 : 0, due_date: ymd(14), source: 'placement_test', registered_at: new Date().toISOString() });
+  emit();
+  return r.id;
+};
