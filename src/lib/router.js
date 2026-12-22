@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const KNOWN = ['/', '/timetable', '/test'];
+const KNOWN = ['/', '/timetable', '/test', '/students'];
 const read = () => {
   const p = window.location.pathname.replace(/(.)\/$/, '$1');
   return KNOWN.includes(p) ? p : '/';

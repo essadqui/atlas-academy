@@ -3,7 +3,7 @@ import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 
 const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, CreditCard, Users, BarChart3, Settings];
-const ROUTES = ['/', '/test', '/timetable'];
+const ROUTES = ['/', '/test', '/timetable', '/students'];
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();
@@ -30,7 +30,7 @@ export default function Sidebar({ open, onClose, path, go }) {
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {t.nav.map((label, i) => {
             const NavIcon = ICONS[i];
-            const live = i < 3;
+            const live = i < ROUTES.length;
             return (
               <a
                 key={i}

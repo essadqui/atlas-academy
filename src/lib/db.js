@@ -35,6 +35,12 @@ export const deleteSession = async (id) => {
 };
 
 /* ------------------------------ students ------------------------------ */
+export const fetchStudents = async () =>
+  must(await supabase.from('students_overview').select('*').order('registered_at', { ascending: false }));
+export const deleteStudent = async (id) => {
+  const { error } = await supabase.from('students').delete().eq('id', id);
+  if (error) throw error;
+};
 export const insertStudent = async (s) => must(await supabase.from('students').insert(s).select().single());
 export const updateStudent = async (id, patch) =>
   must(await supabase.from('students').update(patch).eq('id', id).select().single());

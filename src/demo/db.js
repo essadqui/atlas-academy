@@ -95,6 +95,15 @@ export const insertSession = async (s) => {
 };
 export const updateSession = async (id, patch) => { await wait(); sessions = sessions.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
 export const deleteSession = async (id) => { await wait(); sessions = sessions.filter((s) => s.id !== id); emit(); };
+export const fetchStudents = async () => { await wait(); return students.map(view).sort((a, b) => b.registered_at.localeCompare(a.registered_at)); };
+export const deleteStudent = async (id) => {
+  await wait();
+  const s = students.find((x) => x.id === id);
+  if (s?.session_id && s.status !== 'inactive') sessions = sessions.map((x) => (x.id === s.session_id ? { ...x, enrolled: Math.max(0, x.enrolled - 1) } : x));
+  students = students.filter((x) => x.id !== id);
+  payments = payments.filter((p) => p.student_id !== id);
+  emit();
+};
 export const insertStudent = async (s) => { await wait(); const r = addStudent({ ...s, registered_at: new Date().toISOString() }); emit(); return r; };
 export const updateStudent = async (id, patch) => { await wait(); students = students.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
 export const fetchStudentPayments = async (id) => payments.filter((p) => p.student_id === id).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
