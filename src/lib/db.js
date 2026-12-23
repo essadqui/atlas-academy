@@ -46,6 +46,17 @@ export const updateStudent = async (id, patch) =>
   must(await supabase.from('students').update(patch).eq('id', id).select().single());
 export const fetchStudentPayments = async (id) =>
   must(await supabase.from('payments').select('*').eq('student_id', id).order('paid_at', { ascending: false }));
+export const paymentsPageData = async () => {
+  const [p, s] = await Promise.all([
+    supabase.from('payments').select('id,student_id,amount,method,note,paid_at,students(full_name,phone,track)').order('paid_at', { ascending: false }).limit(1000),
+    supabase.from('students_overview').select('id,full_name,phone,track,tuition_fee,paid,status').order('full_name')
+  ]);
+  return { payments: must(p), students: must(s) };
+};
+export const deletePayment = async (id) => {
+  const { error } = await supabase.from('payments').delete().eq('id', id);
+  if (error) throw error;
+};
 export const insertPayment = async (p) => must(await supabase.from('payments').insert(p).select().single());
 
 /** Everything the dashboard needs in one parallel round-trip */

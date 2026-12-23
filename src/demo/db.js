@@ -107,6 +107,14 @@ export const deleteStudent = async (id) => {
 export const insertStudent = async (s) => { await wait(); const r = addStudent({ ...s, registered_at: new Date().toISOString() }); emit(); return r; };
 export const updateStudent = async (id, patch) => { await wait(); students = students.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
 export const fetchStudentPayments = async (id) => payments.filter((p) => p.student_id === id).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
+export const paymentsPageData = async () => {
+  await wait();
+  return {
+    payments: payments.map((p) => { const s = students.find((x) => x.id === p.student_id); return { ...p, students: s ? { full_name: s.full_name, phone: s.phone, track: s.track } : null }; }).sort((a, b) => b.paid_at.localeCompare(a.paid_at)),
+    students: students.map(view).map(({ id, full_name, phone, track, tuition_fee, paid, status }) => ({ id, full_name, phone, track, tuition_fee, paid, status })).sort((a, b) => a.full_name.localeCompare(b.full_name))
+  };
+};
+export const deletePayment = async (id) => { await wait(); payments = payments.filter((p) => p.id !== id); emit(); };
 export const insertPayment = async (p) => {
   await wait();
   payments.push({ id: uid(), paid_at: new Date().toISOString(), ...p });

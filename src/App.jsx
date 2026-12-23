@@ -9,6 +9,7 @@ import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import Timetable from './components/Timetable';
 import Students from './components/Students';
+import Payments from './components/Payments';
 import PlacementTest from './components/PlacementTest';
 import { useLang } from './lib/lang';
 
@@ -40,7 +41,7 @@ function Routes() {
   if (!isStaff) return <Login go={go} />;
   return (
     <AdminShell path={path} go={go}>
-      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : <Dashboard />}
+      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : <Dashboard />}
     </AdminShell>
   );
 }

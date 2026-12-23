@@ -90,7 +90,7 @@ export default function StudentModal({ student: s, onClose, onChanged }) {
 
           <form onSubmit={pay} className="mt-4 flex flex-wrap items-end gap-2">
             <label className="min-w-[7rem] flex-1"><span className="mb-1 block text-xs font-medium text-slate-500">{st.amount}</span>
-              <input type="number" min="1" step="50" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition-all focus:border-brand focus:ring-4 focus:ring-brand/10" /></label>
+              <input type="number" min="1" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition-all focus:border-brand focus:ring-4 focus:ring-brand/10" /></label>
             <label className="w-32"><span className="mb-1 block text-xs font-medium text-slate-500">{st.method}</span>
               <select value={method} onChange={(e) => setMethod(e.target.value)} className="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition-all focus:border-brand focus:ring-4 focus:ring-brand/10">
                 <option value="cash">{st.cash}</option><option value="card">{st.card}</option><option value="transfer">{st.transfer}</option>
