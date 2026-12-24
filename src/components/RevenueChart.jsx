@@ -8,7 +8,7 @@ function niceStep(x) {
 }
 const tickLabel = (v) => (v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? v / 1000 + 'k' : String(v));
 
-export default function RevenueChart({ t, fmt, data }) {
+export default function RevenueChart({ t, fmt, data, title, subtitle }) {
   const { months, revenue, expected } = data;
   const [active, setActive] = useState(months.length - 1);
   const peak = Math.max(1, ...revenue, ...expected);
@@ -23,8 +23,8 @@ export default function RevenueChart({ t, fmt, data }) {
     <Card className="p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold">{t.chartTitle}</h2>
-          <p className="mt-0.5 text-sm text-slate-500">{t.chartSub}</p>
+          <h2 className="text-base font-semibold">{title || t.chartTitle}</h2>
+          <p className="mt-0.5 text-sm text-slate-500">{subtitle || t.chartSub}</p>
         </div>
         <div className="flex items-center gap-4 text-xs font-medium text-slate-600">
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-brand"></span>{t.collected}</span>

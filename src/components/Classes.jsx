@@ -1,316 +1,161 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Lock, Unlock, Users, Clock, MapPin, X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { Search, Plus, Pencil, Trash2, Users, X, Loader, AlertTriangle, RefreshCw, CalendarDays, DoorOpen, UserMinus } from 'lucide-react';
+import { Card, Skeleton, Select, StatusBadge } from './ui';
+import AddSessionModal from './AddSessionModal';
+import { useLive } from '../lib/useLive';
+import { fetchSessions, insertSession, updateSession, deleteSession, fetchRoster, updateStudent, errKind } from '../lib/db';
+import { TRACKS, trackOf, trackLabel, teacherOf, fmtTime, dayName } from '../timetableData';
+import { useToast } from '../lib/toast';
+import { useLang } from '../lib/lang';
 
-const SUBJECTS = ['English', 'French', 'IT & AI', 'Math', 'Physics', 'SVT'];
-const ROOMS = ['Room 1', 'Room 2', 'Room 3', 'Room 4'];
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SLOTS = [
-  { label: '18:30 – 20:00', start_time: '18:30', end_time: '20:00' },
-  { label: '20:00 – 21:30', start_time: '20:00', end_time: '21:30' },
-];
+const TABLES = ['timetable_sessions', 'students'];
 
-const EMPTY_FORM = {
-  title: '',
-  subject: 'English',
-  level: 'A1',
-  room: 'Room 1',
-  teacher: '',
-  day_of_week: 'Monday',
-  start_time: '18:30',
-  end_time: '20:00',
-  capacity: 12,
-  monthly_fee_mad: 350,
-  is_open: true,
-};
+function Roster({ s, onClose, onChanged }) {
+  const { t } = useLang();
+  const toast = useToast();
+  const [rows, setRows] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const load = () => fetchRoster(s.id).then(setRows).catch(() => setRows([]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [s.id]);
+  const remove = async (st) => {
+    setBusyId(st.id);
+    try { await updateStudent(st.id, { session_id: null }); toast.success(t.cls.removed); await load(); onChanged(); } catch { toast.error(t.msg.genericError); } finally { setBusyId(null); }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div className="pop flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-2xl border border-line bg-white shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between border-b border-line px-6 py-4">
+          <div><p className="text-xs font-medium text-slate-500">{t.cls.roster}</p><h3 className="text-lg font-semibold">{s.title}</h3><p className="text-sm text-slate-500">{s.enrolled}/{s.cap} {t.tt.seats}</p></div>
+          <button onClick={onClose} className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100" aria-label={t.close}><X size={18} /></button>
+        </div>
+        <div className="overflow-y-auto">
+          {rows === null ? <div className="space-y-3 p-6"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+            : rows.length === 0 ? <p className="p-8 text-center text-sm text-slate-500">{t.cls.noRoster}</p>
+            : <ul className="divide-y divide-line">{rows.map((st) => (
+              <li key={st.id} className="flex items-center justify-between gap-3 px-6 py-3">
+                <div className="min-w-0"><div className="truncate text-sm font-medium">{st.full_name}</div><div className="text-xs text-slate-500" dir="ltr">{st.phone}</div></div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <StatusBadge s={st.payment_status} label={t.status[st.payment_status]} />
+                  <button onClick={() => remove(st)} disabled={busyId === st.id} title={t.cls.removeFromClass} aria-label={t.cls.removeFromClass} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50">{busyId === st.id ? <Loader size={15} className="animate-spin" /> : <UserMinus size={15} />}</button>
+                </div>
+              </li>))}</ul>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Confirm({ s, onCancel, onConfirm, busy }) {
+  const { t } = useLang();
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 backdrop-blur-sm sm:items-center" onClick={onCancel}>
+      <div className="pop w-full max-w-sm rounded-2xl border border-line bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600"><Trash2 size={20} /></div>
+        <h3 className="mt-4 text-lg font-semibold">{t.cls.deleteTitle}</h3>
+        <p className="mt-1 text-sm font-medium">{s.title}</p>
+        <p className="mt-2 text-sm text-slate-500">{t.cls.deleteBody}</p>
+        <div className="mt-6 flex gap-2">
+          <button onClick={onCancel} className="flex-1 rounded-lg border border-line bg-white px-4 py-2 text-sm font-medium transition-colors hover:bg-slate-50">{t.st.cancel}</button>
+          <button onClick={onConfirm} disabled={busy} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-rose-700 disabled:opacity-70">{busy ? <Loader size={15} className="animate-spin" /> : <Trash2 size={15} />}{t.st.remove}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Classes() {
-  const [classes, setClasses] = useState([]);
-  const [roster, setRoster] = useState([]);
-  const [activeRosterClass, setActiveRosterClass] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [subjectFilter, setSubjectFilter] = useState('All');
-  const [query, setQuery] = useState('');
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
+  const { t, fmt } = useLang();
+  const toast = useToast();
+  const c = t.cls;
+  const { data, loading, error, reload } = useLive(fetchSessions, TABLES);
+  const [q, setQ] = useState('');
+  const [track, setTrack] = useState('all');
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [rosterId, setRosterId] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  async function loadClasses() {
-    setLoading(true);
-    setError('');
-    const { data, error: err } = await supabase
-      .from('timetable_sessions')
-      .select('*')
-      .order('day_of_week', { ascending: true })
-      .order('start_time', { ascending: true });
-    if (err) setError(err.message);
-    else setClasses(data || []);
-    setLoading(false);
-  }
+  const all = data || [];
+  const list = useMemo(() => {
+    const n = q.trim().toLowerCase();
+    return all.filter((s) => (track === 'all' || s.track === track) && (!n || (s.title + ' ' + s.teacher).toLowerCase().includes(n)))
+      .sort((a, b) => a.title.localeCompare(b.title) || a.day - b.day || a.start - b.start);
+  }, [all, q, track]);
 
-  useEffect(() => {
-    loadClasses();
-  }, []);
-
-  function openCreate() {
-    setEditingId(null);
-    setForm(EMPTY_FORM);
-    setModalOpen(true);
-  }
-
-  function openEdit(cls) {
-    setEditingId(cls.id);
-    setForm({
-      title: cls.title || '',
-      subject: cls.subject || 'English',
-      level: cls.level || 'A1',
-      room: cls.room || 'Room 1',
-      teacher: cls.teacher || '',
-      day_of_week: cls.day_of_week || 'Monday',
-      start_time: cls.start_time || '18:30',
-      end_time: cls.end_time || '20:00',
-      capacity: cls.capacity ?? 12,
-      monthly_fee_mad: cls.monthly_fee_mad ?? 350,
-      is_open: Boolean(cls.is_open),
-    });
-    setModalOpen(true);
-  }
-
-  async function handleSave(e) {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    const payload = {
-      title: form.title.trim(),
-      subject: form.subject,
-      level: form.level.trim(),
-      room: form.room,
-      teacher: form.teacher.trim() || 'TBD',
-      day_of_week: form.day_of_week,
-      start_time: form.start_time,
-      end_time: form.end_time,
-      capacity: Number(form.capacity) || 12,
-      monthly_fee_mad: Number(form.monthly_fee_mad) || 0,
-      is_open: Boolean(form.is_open),
-    };
-
-    const res = editingId
-      ? await supabase.from('timetable_sessions').update(payload).eq('id', editingId)
-      : await supabase.from('timetable_sessions').insert([{ ...payload, enrolled: 0 }]);
-
-    if (res.error) setError(res.error.message);
-    else {
-      setModalOpen(false);
-      await loadClasses();
-    }
-    setSaving(false);
-  }
-
-  async function toggleOpen(cls) {
-    const { error: err } = await supabase
-      .from('timetable_sessions')
-      .update({ is_open: !cls.is_open })
-      .eq('id', cls.id);
-    if (err) setError(err.message);
-    else await loadClasses();
-  }
-
-  async function handleDelete(id) {
-    if (!window.confirm('Delete this class?')) return;
-    const { error: err } = await supabase.from('timetable_sessions').delete().eq('id', id);
-    if (err) setError(err.message);
-    else await loadClasses();
-  }
-
-  async function openRoster(cls) {
-    setActiveRosterClass(cls);
-    setRoster([]);
-    const { data, error: err } = await supabase
-      .from('students')
-      .select('id, full_name, phone, payment_status, balance_mad')
-      .eq('session_id', cls.id);
-    if (!err) setRoster(data || []);
-  }
-
-  const filtered = useMemo(() => {
-    return classes.filter((c) => {
-      const matchesSubject = subjectFilter === 'All' || c.subject === subjectFilter;
-      const q = query.trim().toLowerCase();
-      const matchesQuery =
-        !q ||
-        (c.title || '').toLowerCase().includes(q) ||
-        (c.teacher || '').toLowerCase().includes(q) ||
-        (c.room || '').toLowerCase().includes(q);
-      return matchesSubject && matchesQuery;
-    });
-  }, [classes, subjectFilter, query]);
+  const fail = (e) => toast.error(errKind(e) === 'conflict' ? t.msg.conflictDb : t.msg.genericError);
+  const add = async (row) => { try { await insertSession(row); toast.success(t.msg.sessionAdded); reload(); return true; } catch (e) { fail(e); return false; } };
+  const save = async (row) => { try { await updateSession(editing.id, row); toast.success(c.updated); reload(); return true; } catch (e) { fail(e); return false; } };
+  const remove = async () => {
+    setBusy(true);
+    try { await deleteSession(deleting.id); toast.success(c.deleted); setDeleting(null); reload(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const roster = all.find((s) => s.id === rosterId) || null;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-ink">Classes</h1>
-          <p className="text-sm text-slate-500">Create, edit, open/close, and inspect rosters for your 4 rooms.</p>
-        </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-        >
-          <Plus className="w-4 h-4" /> New Class
-        </button>
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h1 className="text-2xl font-semibold tracking-tight">{c.title}</h1><p className="mt-1 text-sm text-slate-500">{c.sub}</p></div>
+        <button onClick={() => setAdding(true)} disabled={!data} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm shadow-brand/30 transition-all hover:-translate-y-px hover:bg-indigo-600 hover:shadow-md disabled:opacity-60"><Plus size={16} />{c.add}</button>
       </div>
 
-      {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {['All', ...SUBJECTS].map((s) => (
-            <button
-              type="button"
-              key={s}
-              onClick={() => setSubjectFilter(s)}
-              className={`rounded-full px-3 py-1 text-xs font-medium border ${
-                subjectFilter === s ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-line'
-              }`}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search title, teacher, room..."
-          className="rounded-lg border border-line bg-white px-3 py-1.5 text-sm w-64"
-        />
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-slate-500">Loading classes...</p>
-      ) : filtered.length === 0 ? (
-        <p className="text-sm text-slate-500">No classes match your filter.</p>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((cls) => (
-            <div key={cls.id} className="rounded-xl border border-line bg-white p-4 shadow-sm flex flex-col justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="font-semibold text-ink">{cls.title}</h2>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
-                    {cls.is_open ? 'Open' : 'Closed'}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500">{cls.subject} · {cls.level} · {cls.teacher || 'TBD'}</p>
-              </div>
-
-              <div className="space-y-1.5 text-xs text-slate-600">
-                <div className="flex items-center gap-2"><Clock className="w-3.5 h-3.5" /> {cls.day_of_week}, {cls.start_time} – {cls.end_time}</div>
-                <div className="flex items-center gap-2"><MapPin className="w-3.5 h-3.5" /> {cls.room}</div>
-                <div className="flex items-center gap-2"><Users className="w-3.5 h-3.5" /> {cls.enrolled ?? 0} / {cls.capacity} · {cls.monthly_fee_mad} MAD/mo</div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-line">
-                <button type="button" onClick={() => openRoster(cls)} className="rounded-md border border-line px-2.5 py-1 text-xs hover:bg-slate-50">
-                  Roster
-                </button>
-                <button type="button" onClick={() => openEdit(cls)} className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs hover:bg-slate-50">
-                  <Pencil className="w-3.5 h-3.5" /> Edit
-                </button>
-                <button type="button" onClick={() => toggleOpen(cls)} className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs hover:bg-slate-50">
-                  {cls.is_open ? <><Lock className="w-3.5 h-3.5" /> Close</> : <><Unlock className="w-3.5 h-3.5" /> Open</>}
-                </button>
-                <button type="button" onClick={() => handleDelete(cls.id)} className="inline-flex items-center gap-1 rounded-md border border-red-200 px-2.5 py-1 text-xs text-red-600 hover:bg-red-50">
-                  <Trash2 className="w-3.5 h-3.5" /> Delete
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <form onSubmit={handleSave} className="bg-white rounded-xl border border-line w-full max-w-xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-ink">{editingId ? 'Edit Class' : 'New Class'}</h2>
-              <button type="button" onClick={() => setModalOpen(false)} aria-label="Close modal">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input required placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm sm:col-span-2" />
-              <select value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm">
-                {SUBJECTS.map((s) => <option key={s}>{s}</option>)}
-              </select>
-              <input placeholder="Level (A1, B2, Lycée...)" value={form.level} onChange={(e) => setForm({ ...form, level: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm" />
-              <select value={form.room} onChange={(e) => setForm({ ...form, room: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm">
-                {ROOMS.map((r) => <option key={r}>{r}</option>)}
-              </select>
-              <input placeholder="Teacher" value={form.teacher} onChange={(e) => setForm({ ...form, teacher: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm" />
-              <select value={form.day_of_week} onChange={(e) => setForm({ ...form, day_of_week: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm">
-                {DAYS.map((d) => <option key={d}>{d}</option>)}
-              </select>
-              <select
-                value={`${form.start_time}-${form.end_time}`}
-                onChange={(e) => {
-                  const [start_time, end_time] = e.target.value.split('-');
-                  setForm({ ...form, start_time, end_time });
-                }}
-                className="rounded-lg border border-line px-3 py-2 text-sm"
-              >
-                {SLOTS.map((t) => <option key={t.label} value={`${t.start_time}-${t.end_time}`}>{t.label}</option>)}
-              </select>
-              <input type="number" min="1" placeholder="Capacity" value={form.capacity} onChange={(e) => setForm({ ...form, capacity: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm" />
-              <input type="number" min="0" placeholder="Monthly Fee (MAD)" value={form.monthly_fee_mad} onChange={(e) => setForm({ ...form, monthly_fee_mad: e.target.value })} className="rounded-lg border border-line px-3 py-2 text-sm" />
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={form.is_open} onChange={(e) => setForm({ ...form, is_open: e.target.checked })} />
-              Open for enrollment on /test
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-line px-4 py-2 text-sm">Cancel</button>
-              <button type="submit" disabled={saving} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-                {saving ? 'Saving...' : 'Save'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {activeRosterClass && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-line w-full max-w-lg p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-ink">Roster · {activeRosterClass.title}</h2>
-              <button type="button" onClick={() => setActiveRosterClass(null)} className="rounded-md border border-line px-2.5 py-1 text-xs">
-                Close Roster
-              </button>
-            </div>
-            {roster.length === 0 ? (
-              <p className="text-sm text-slate-500">No students linked to this class yet.</p>
-            ) : (
-              <ul className="divide-y divide-line text-sm">
-                {roster.map((s) => (
-                  <li key={s.id} className="py-2 flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-ink">{s.full_name}</p>
-                      <p className="text-xs text-slate-500">{s.phone || '—'}</p>
-                    </div>
-                    <span className="text-xs text-slate-600">{s.payment_status || 'pending'} · {s.balance_mad ?? 0} MAD</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+      <Card className="p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="relative min-w-[14rem] flex-[2]">
+            <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={c.searchPh} className="w-full rounded-lg border border-line bg-canvas py-2 ps-9 pe-3 text-sm outline-none transition-all placeholder:text-slate-400 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10" />
           </div>
+          <Select className="min-w-[10rem] flex-1" label={t.tt.fTrack} value={track} onChange={setTrack}>
+            <option value="all">{t.tt.allTracks}</option>{TRACKS.map((x) => <option key={x.key} value={x.key}>{trackLabel(t, x.key)}</option>)}
+          </Select>
         </div>
-      )}
-    </div>
+      </Card>
+
+      {loading && !data ? <Card className="space-y-3 p-6">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</Card>
+        : error && !data ? (
+          <Card className="mx-auto max-w-md p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600"><AlertTriangle size={22} /></div>
+            <p className="mt-4 font-medium">{t.msg.loadError}</p>
+            <button onClick={reload} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-600"><RefreshCw size={15} />{t.msg.retry}</button>
+          </Card>
+        ) : (
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[860px] text-sm">
+                <thead><tr className="bg-canvas text-xs font-medium uppercase tracking-wide text-slate-500">
+                  {[c.colClass, c.colSchedule, c.colTeacher, c.colSeats, c.colPrice, ''].map((h, i) => <th key={i} className="px-5 py-3 text-start font-medium sm:px-6">{h}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-line">
+                  {list.map((s) => {
+                    const tr = trackOf(s.track);
+                    const pct = Math.round((s.enrolled / s.cap) * 100);
+                    return (
+                      <tr key={s.id} className="transition-colors hover:bg-slate-50/70">
+                        <td className="px-5 py-3 sm:px-6"><div className="flex items-center gap-3"><span className={'h-9 w-1.5 rounded-full ' + tr.bar}></span><div><div className="font-medium">{s.title}</div><div className="text-xs text-slate-500">{trackLabel(t, s.track)}{s.level ? ' · ' + s.level : ''}</div></div></div></td>
+                        <td className="px-5 py-3 text-slate-600 sm:px-6"><div className="flex items-center gap-1.5"><CalendarDays size={14} className="text-slate-400" />{dayName(t.locale, s.day)} <span dir="ltr">{fmtTime(s.start)}–{fmtTime(s.start + s.dur)}</span></div><div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><DoorOpen size={13} className="text-slate-400" />{t.tt.room} {s.room}</div></td>
+                        <td className="px-5 py-3 text-slate-600 sm:px-6">{teacherOf(s.teacher).name}</td>
+                        <td className="px-5 py-3 sm:px-6"><div className="w-32"><div className="mb-1 flex justify-between text-xs"><span className={pct >= 100 ? 'font-semibold text-rose-600' : 'text-slate-600'}>{s.enrolled}/{s.cap}</span><span className="text-slate-400">{pct}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full ' + (pct >= 100 ? 'bg-rose-500' : tr.bar)} style={{ width: Math.min(100, pct) + '%' }}></div></div></div></td>
+                        <td className="whitespace-nowrap px-5 py-3 font-medium sm:px-6">{fmt(s.price)}<span className="text-xs font-normal text-slate-400"> / {t.pt.month.split('/')[1]?.trim() || ''}</span></td>
+                        <td className="px-5 py-3 sm:px-6"><div className="flex items-center justify-end gap-1">
+                          <button onClick={() => setRosterId(s.id)} className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-xs font-medium transition-all hover:border-brand hover:text-brand"><Users size={13} />{s.enrolled}</button>
+                          <button onClick={() => setEditing(s)} title={c.edit} aria-label={c.edit} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-ink"><Pencil size={15} /></button>
+                          <button onClick={() => setDeleting(s)} title={t.st.remove} aria-label={t.st.remove} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button>
+                        </div></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {list.length === 0 && <div className="p-10 text-center text-sm text-slate-500">{all.length === 0 ? c.empty : t.noRes}</div>}
+            </div>
+          </Card>
+        )}
+
+      {adding && <AddSessionModal sessions={all} onAdd={add} onClose={() => setAdding(false)} />}
+      {editing && <AddSessionModal sessions={all} session={editing} onAdd={save} onClose={() => setEditing(null)} />}
+      {roster && <Roster s={roster} onClose={() => setRosterId(null)} onChanged={reload} />}
+      {deleting && <Confirm s={deleting} busy={busy} onCancel={() => setDeleting(null)} onConfirm={remove} />}
+    </>
   );
 }

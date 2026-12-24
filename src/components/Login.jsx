@@ -4,11 +4,13 @@ import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../lib/toast';
 import LangSwitch from './LangSwitch';
+import { useCenter } from '../lib/center';
 
 export default function Login({ go }) {
   const { t, lang, setLang } = useLang();
   const { signIn, denied, configured } = useAuth();
   const toast = useToast();
+  const center = useCenter();
   const a = t.auth;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -42,7 +44,7 @@ export default function Login({ go }) {
         <div className="absolute -bottom-32 -start-16 h-96 w-96 rounded-full bg-violet-400/20 blur-3xl"></div>
         <div className="relative flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/30"><Languages size={20} /></div>
-          <span className="text-lg font-semibold">{t.center}</span>
+          <span className="text-lg font-semibold">{center.name}</span>
         </div>
         <div className="relative max-w-md">
           <h2 className="text-4xl font-semibold leading-tight tracking-tight">{a.heroTitle}</h2>
@@ -53,7 +55,7 @@ export default function Login({ go }) {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-indigo-200">{t.city}</p>
+        <p className="relative text-xs text-indigo-200">{center.city}</p>
       </aside>
 
       {/* form */}
@@ -61,7 +63,7 @@ export default function Login({ go }) {
         <div className="flex items-center justify-between px-6 py-5 sm:px-10">
           <div className="flex items-center gap-2 lg:invisible">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white"><Languages size={16} /></div>
-            <span className="text-sm font-semibold">{t.center}</span>
+            <span className="text-sm font-semibold">{center.name}</span>
           </div>
           <LangSwitch lang={lang} setLang={setLang} />
         </div>

@@ -1,17 +1,19 @@
 import { Languages, LogIn } from 'lucide-react';
 import { useLang } from '../lib/lang';
 import LangSwitch from './LangSwitch';
+import { useCenter } from '../lib/center';
 
 /** Layout for anonymous visitors (placement test) – no sidebar, no private data */
 export default function PublicShell({ go, children }) {
   const { t, lang, setLang } = useLang();
+  const center = useCenter();
   return (
     <div className="min-h-screen font-sans">
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/80 px-4 backdrop-blur sm:px-8">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white shadow-sm shadow-brand/30"><Languages size={18} /></div>
         <div className="leading-tight">
-          <div className="text-sm font-semibold">{t.center}</div>
-          <div className="text-xs text-slate-500">{t.city}</div>
+          <div className="text-sm font-semibold">{center.name}</div>
+          <div className="text-xs text-slate-500">{center.city}</div>
         </div>
         <div className="ms-auto flex items-center gap-2 sm:gap-3">
           <LangSwitch lang={lang} setLang={setLang} />

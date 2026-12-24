@@ -1,70 +1,66 @@
-import { RouterProvider, useRouter } from './lib/router';
+import { Loader } from 'lucide-react';
+import { LangProvider } from './lib/lang';
+import { ToastProvider } from './lib/toast';
+import { AuthProvider, useAuth } from './lib/auth';
+import { CenterProvider } from './lib/center';
+import { useRoute } from './lib/router';
+import AdminShell from './components/AdminShell';
+import PublicShell from './components/PublicShell';
+import Login from './components/Login';
+import Dashboard from './components/Dashboard';
+import Timetable from './components/Timetable';
+import Students from './components/Students';
+import Payments from './components/Payments';
+import Reports from './components/Reports';
 import Classes from './components/Classes';
 import Teachers from './components/Teachers';
-import Reports from './components/Reports';
 import Settings from './components/Settings';
+import PlacementTest from './components/PlacementTest';
+import { useLang } from './lib/lang';
 
-const NAV = [
-  { label: 'Dashboard', to: '/' },
-  { label: 'Students', to: '/students' },
-  { label: 'Classes', to: '/classes' },
-  { label: 'Teachers', to: '/teachers' },
-  { label: 'Payments', to: '/payments' },
-  { label: 'Reports', to: '/reports' },
-  { label: 'Settings', to: '/settings' },
-];
+function Splash() {
+  const { t } = useLang();
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 font-sans text-slate-500">
+      <Loader size={22} className="animate-spin text-brand" />
+      <span className="text-sm">{t.auth.checking}</span>
+    </div>
+  );
+}
 
-function Shell() {
-  const { path, navigate } = useRouter();
+function Routes() {
+  const { isStaff, loading } = useAuth();
+  const [path, go] = useRoute();
 
-  function renderPage() {
-    switch (path) {
-      case '/classes':
-        return <Classes />;
-      case '/teachers':
-        return <Teachers />;
-      case '/reports':
-        return <Reports />;
-      case '/settings':
-        return <Settings />;
-      default:
-        return (
-          <div className="p-6 max-w-5xl mx-auto space-y-3">
-            <h1 className="text-2xl font-bold text-ink">Atlas Academy</h1>
-            <p className="text-sm text-slate-600">
-              Use the navigation bar to open Classes, Teachers, Reports, or Settings. Merge this router/shell with your existing Dashboard, Students, and Payments views if you already have them.
-            </p>
-          </div>
-        );
-    }
+  // Public: the placement test is reachable by anyone (staff see it inside the admin layout)
+  if (path === '/test') {
+    return isStaff ? (
+      <AdminShell path={path} go={go}><PlacementTest staff goDashboard={() => go('/')} /></AdminShell>
+    ) : (
+      <PublicShell go={go}><PlacementTest /></PublicShell>
+    );
   }
 
+  // Private: dashboard + timetable (and all financial KPIs) require a staff session
+  if (loading) return <Splash />;
+  if (!isStaff) return <Login go={go} />;
   return (
-    <div className="min-h-screen bg-canvas text-ink flex flex-col md:flex-row">
-      <aside className="w-full md:w-60 border-b md:border-b-0 md:border-r border-line bg-white p-4 space-y-1">
-        <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Atlas Academy</p>
-        {NAV.map((item) => (
-          <button
-            type="button"
-            key={item.to}
-            onClick={() => navigate(item.to)}
-            className={`w-full text-left rounded-lg px-3 py-2 text-sm font-medium ${
-              path === item.to ? 'bg-brand text-white' : 'text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </aside>
-      <main className="flex-1">{renderPage()}</main>
-    </div>
+    <AdminShell path={path} go={go}>
+      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : <Dashboard />}
+    </AdminShell>
   );
 }
 
 export default function App() {
   return (
-    <RouterProvider>
-      <Shell />
-    </RouterProvider>
+    <LangProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <CenterProvider>
+            <Routes />
+          </CenterProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </LangProvider>
   );
 }

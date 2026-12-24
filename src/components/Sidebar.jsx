@@ -1,13 +1,15 @@
 import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, CreditCard, Users, BarChart3, Settings, Languages, X, LogOut } from 'lucide-react';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
+import { useCenter } from '../lib/center';
 
 const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, CreditCard, Users, BarChart3, Settings];
-const ROUTES = ['/', '/test', '/timetable', '/students', null, '/payments', null, null, null];
+const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/payments', '/teachers', '/reports', '/settings'];
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();
   const { user, role, signOut } = useAuth();
+  const center = useCenter();
   const cur = ROUTES.indexOf(path);
   const initials = (user?.email || 'SA').slice(0, 2).toUpperCase();
   return (
@@ -22,8 +24,8 @@ export default function Sidebar({ open, onClose, path, go }) {
         <div className="flex h-16 items-center gap-3 border-b border-line px-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white shadow-sm shadow-brand/30"><Languages size={18} /></div>
           <div className="leading-tight">
-            <div className="text-sm font-semibold">{t.center}</div>
-            <div className="text-xs text-slate-500">{t.city}</div>
+            <div className="text-sm font-semibold">{center.name}</div>
+            <div className="text-xs text-slate-500">{center.city}</div>
           </div>
           <button onClick={onClose} className="ms-auto rounded-md p-1.5 text-slate-500 hover:bg-slate-100 lg:hidden" aria-label={t.close}><X size={18} /></button>
         </div>

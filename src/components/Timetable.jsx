@@ -3,7 +3,7 @@ import { Plus, X, Clock, DoorOpen, Users, Trash2, User, Minus, AlertTriangle, Re
 import { Card, Select, Skeleton } from './ui';
 import AddSessionModal from './AddSessionModal';
 import { useLive } from '../lib/useLive';
-import { fetchSessions, insertSession, updateSession, deleteSession, errKind } from '../lib/db';
+import { fetchSessions, fetchTeachers, insertSession, updateSession, deleteSession, errKind } from '../lib/db';
 import { useToast } from '../lib/toast';
 import { useLang } from '../lib/lang';
 import {
@@ -115,6 +115,7 @@ export default function Timetable() {
   const toast = useToast();
   const { data, loading, error, reload } = useLive(fetchSessions, TABLES);
   const sessions = data || [];
+  const { data: tList } = useLive(fetchTeachers, ['teachers']);
 
   const [room, setRoom] = useState('all');
   const [teacher, setTeacher] = useState('all');
@@ -127,7 +128,7 @@ export default function Timetable() {
     [sessions, room, teacher, track]
   );
   const byDay = useMemo(() => [0, 1, 2, 3, 4, 5].map((d) => layoutDay(filtered.filter((s) => s.day === d))), [filtered]);
-  const teacherNames = useMemo(() => Array.from(new Set([...TEACHERS.map((p) => p.id), ...sessions.map((s) => s.teacher)])), [sessions]);
+  const teacherNames = useMemo(() => Array.from(new Set([...(tList && tList.length ? tList : TEACHERS).map((p) => p.id), ...sessions.map((s) => s.teacher)])).sort(), [sessions, tList]);
   const active = room !== 'all' || teacher !== 'all' || track !== 'all';
   const clear = () => { setRoom('all'); setTeacher('all'); setTrack('all'); };
   const open = sessions.find((s) => s.id === openId) || null;

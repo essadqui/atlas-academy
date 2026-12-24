@@ -6,21 +6,30 @@ import {
 } from '../timetableData';
 import { Select } from './ui';
 import { useLang } from '../lib/lang';
+import { useLive } from '../lib/useLive';
+import { fetchTeachers } from '../lib/db';
+
+const TCH = ['teachers'];
 
 const STARTS = Array.from({ length: (DAY_END - DAY_START) / 30 }, (_, i) => DAY_START + i * 30);
 const DURATIONS = [60, 90, 120, 150, 180];
 
 const inputCls = 'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-brand focus:ring-4 focus:ring-brand/10';
 
-export default function AddSessionModal({ sessions, onAdd, onClose }) {
+export default function AddSessionModal({ sessions: all, session, onAdd, onClose }) {
   const { t } = useLang();
   const tt = t.tt;
   const [busy, setBusy] = useState(false);
+  const sessions = session ? all.filter((s) => s.id !== session.id) : all;
+  const { data: tList } = useLive(fetchTeachers, TCH);
   const [d, setD] = useState({
-    title: '', track: 'German', level: 'B1', teacher: 'Karim Benali', room: 1, day: 0, start: 9 * 60, dur: 90, cap: 16, enrolled: 0, price: 600
+    title: '', track: 'German', level: 'B1', teacher: 'Karim Benali', room: 1, day: 0, start: 9 * 60, dur: 90, cap: 16, enrolled: 0, price: 600,
+    ...(session ? { title: session.title, track: session.track, level: session.level || '', teacher: session.teacher, room: session.room, day: session.day, start: session.start, dur: session.dur, cap: session.cap, enrolled: session.enrolled, price: session.price } : {})
   });
+  const pool = tList && tList.length ? tList.filter((x) => x.active) : TEACHERS;
+  const teachers = pool.some((x) => x.id === d.teacher) ? pool : [...pool, teacherOf(d.teacher)];
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
-  const setTrack = (track) => setD((x) => ({ ...x, track, level: track === 'Web Dev' ? '' : x.level || 'B1', teacher: (TEACHERS.find((p) => p.track === track) || TEACHERS[0]).id }));
+  const setTrack = (track) => setD((x) => ({ ...x, track, level: track === 'Web Dev' ? '' : x.level || 'B1', teacher: (pool.find((p) => p.track === track) || pool[0] || TEACHERS[0]).id }));
 
   const { roomC, teacherC } = findConflicts(d, sessions);
   const late = d.start + d.dur > DAY_END;
@@ -46,7 +55,7 @@ export default function AddSessionModal({ sessions, onAdd, onClose }) {
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
       <div className="pop flex max-h-[92vh] w-full max-w-xl flex-col rounded-t-2xl border border-line bg-white shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
-          <h3 className="text-lg font-semibold">{tt.mTitle}</h3>
+          <h3 className="text-lg font-semibold">{session ? t.cls.editTitle : tt.mTitle}</h3>
           <button onClick={onClose} className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100" aria-label={tt.close}><X size={18} /></button>
         </div>
 
@@ -61,7 +70,7 @@ export default function AddSessionModal({ sessions, onAdd, onClose }) {
               {TRACKS.map((x) => <option key={x.key} value={x.key}>{trackLabel(t, x.key)}</option>)}
             </Select>
             <Select label={tt.teacher} value={d.teacher} onChange={(v) => set('teacher', v)}>
-              {TEACHERS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {teachers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
             <Select label={tt.fRoom} value={d.room} onChange={(v) => set('room', Number(v))}>
               {ROOMS.map((r) => <option key={r} value={r}>{tt.room} {r}</option>)}
@@ -134,7 +143,7 @@ export default function AddSessionModal({ sessions, onAdd, onClose }) {
         <div className="flex gap-2 border-t border-line px-6 py-4">
           <button onClick={onClose} className="flex-1 rounded-lg border border-line bg-white px-4 py-2.5 text-sm font-medium transition-colors hover:bg-slate-50 sm:flex-none">{tt.cancel}</button>
           <button disabled={!canSave || busy} onClick={save} className={'flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-all ' + (canSave ? 'bg-brand text-white shadow-sm shadow-brand/30 hover:bg-indigo-600 hover:shadow-md' : 'cursor-not-allowed bg-slate-100 text-slate-400')}>
-            {busy ? <Loader size={16} className="animate-spin" /> : <Plus size={16} />}{busy ? tt.saving : tt.save}
+            {busy ? <Loader size={16} className="animate-spin" /> : session ? <Check size={16} /> : <Plus size={16} />}{busy ? tt.saving : session ? t.st.save : tt.save}
           </button>
         </div>
       </div>

@@ -15,6 +15,10 @@ export function errKind(e) {
   if (e?.code === '23P01') return 'conflict';
   if (m.includes('session_full')) return 'full';
   if (m.includes('already_enrolled')) return 'already';
+  if (m.includes('teacher_has_sessions')) return 'teacherBusy';
+  if (m.includes('user_not_found')) return 'notFound';
+  if (m.includes('cannot_remove_self')) return 'self';
+  if (e?.code === '23505') return 'duplicate';
   return 'generic';
 }
 
@@ -39,15 +43,15 @@ const addStudent = (o) => { const s = { id: uid(), session_id: null, level: null
 const addPay = (sid, amount, ago, method = 'cash') => payments.push({ id: uid(), student_id: sid, amount, method, paid_at: iso(ago) });
 
 [
-  ['Yasmine El Idrissi', '06 12 34 56 78', 'German', 'B1', 'German B1', 4800, 20, 'staff', 2, 4800],
-  ['Omar Benjelloun', '06 61 22 33 44', 'Web Dev', null, 'Web Dev', 9500, 10, 'staff', 3, 4750],
-  ['Salma Aït Taleb', '06 70 11 22 33', 'French', 'B1', 'French B1', 3200, 5, 'placement_test', 4, 3200],
-  ['Mehdi Raji', '06 55 44 33 22', 'English', 'B2', 'English B2', 5400, -6, 'staff', 16, 0],
-  ['Khadija Bouhssini', '06 18 29 38 47', 'German', 'B1', 'German B1', 4800, -2, 'staff', 18, 2400],
-  ['Anas Lamrani', '06 99 88 77 66', 'Web Dev', null, 'Web Dev', 9500, 25, 'staff', 6, 9500],
-  ['Imane Zahraoui', '06 41 52 63 74', 'Spanish', 'A2', 'Spanish A2', 3600, 9, 'placement_test', 1, 0]
-].forEach(([full_name, phone, language, level, track, fee, due, source, ago, paid]) => {
-  const s = addStudent({ full_name, phone, language, level, track, tuition_fee: fee, due_date: ymd(due), source, registered_at: iso(ago), status: paid ? 'active' : 'pending' });
+  ['Yasmine El Idrissi', '06 12 34 56 78', 'German', 'B1', 'German B1', 4800, 20, 'staff', 2, 4800, 0],
+  ['Omar Benjelloun', '06 61 22 33 44', 'Web Dev', null, 'Web Dev', 9500, 10, 'staff', 3, 4750, 2],
+  ['Salma Aït Taleb', '06 70 11 22 33', 'French', 'B1', 'French B1', 3200, 5, 'placement_test', 4, 3200, 1],
+  ['Mehdi Raji', '06 55 44 33 22', 'English', 'B2', 'English B2', 5400, -6, 'staff', 16, 0, 3],
+  ['Khadija Bouhssini', '06 18 29 38 47', 'German', 'B1', 'German B1', 4800, -2, 'staff', 18, 2400, 0],
+  ['Anas Lamrani', '06 99 88 77 66', 'Web Dev', null, 'Web Dev', 9500, 25, 'staff', 6, 9500, 2],
+  ['Imane Zahraoui', '06 41 52 63 74', 'Spanish', 'A2', 'Spanish A2', 3600, 9, 'placement_test', 1, 0, 4]
+].forEach(([full_name, phone, language, level, track, fee, due, source, ago, paid, sess]) => {
+  const s = addStudent({ full_name, phone, language, level, track, tuition_fee: fee, due_date: ymd(due), source, registered_at: iso(ago), status: paid ? 'active' : 'pending', session_id: 's' + sess });
   if (paid) addPay(s.id, paid, ago);
 });
 
@@ -105,7 +109,22 @@ export const deleteStudent = async (id) => {
   emit();
 };
 export const insertStudent = async (s) => { await wait(); const r = addStudent({ ...s, registered_at: new Date().toISOString() }); emit(); return r; };
-export const updateStudent = async (id, patch) => { await wait(); students = students.map((s) => (s.id === id ? { ...s, ...patch } : s)); emit(); };
+export const updateStudent = async (id, patch) => {
+  await wait();
+  const old = students.find((s) => s.id === id);
+  const nw = { ...old, ...patch };
+  const holds = (s) => s.session_id && s.status !== 'inactive';
+  if (old.session_id !== nw.session_id || Boolean(holds(old)) !== Boolean(holds(nw))) {
+    if (holds(old)) sessions = sessions.map((x) => (x.id === old.session_id ? { ...x, enrolled: Math.max(0, x.enrolled - 1) } : x));
+    if (holds(nw)) {
+      const t = sessions.find((x) => x.id === nw.session_id);
+      if (t && t.enrolled >= t.cap) throw new Error('session_full');
+      sessions = sessions.map((x) => (x.id === nw.session_id ? { ...x, enrolled: x.enrolled + 1 } : x));
+    }
+  }
+  students = students.map((s) => (s.id === id ? nw : s));
+  emit();
+};
 export const fetchStudentPayments = async (id) => payments.filter((p) => p.student_id === id).sort((a, b) => b.paid_at.localeCompare(a.paid_at));
 export const paymentsPageData = async () => {
   await wait();
@@ -115,6 +134,14 @@ export const paymentsPageData = async () => {
   };
 };
 export const deletePayment = async (id) => { await wait(); payments = payments.filter((p) => p.id !== id); emit(); };
+export const reportsData = async () => {
+  await wait();
+  return {
+    students: students.map(view),
+    payments: payments.map((p) => { const s = students.find((x) => x.id === p.student_id); return { id: p.id, student_id: p.student_id, amount: p.amount, paid_at: p.paid_at, students: s ? { language: s.language, track: s.track } : null }; }),
+    sessions: sessions.map(({ track, cap, enrolled }) => ({ track, cap, enrolled }))
+  };
+};
 export const insertPayment = async (p) => {
   await wait();
   payments.push({ id: uid(), paid_at: new Date().toISOString(), ...p });
@@ -139,3 +166,49 @@ export const enrollStudent = async (e) => {
   emit();
   return r.id;
 };
+
+/* ------------------------------ classes ------------------------------ */
+export const fetchRoster = async (sessionId) => { await wait(); return students.filter((s) => s.session_id === sessionId && s.status !== 'inactive').map(view).sort((a, b) => a.full_name.localeCompare(b.full_name)); };
+
+/* ------------------------------ teachers ------------------------------ */
+let teachers = ['Karim Benali|German', 'Nadia Fassi|French', 'Imane Tazi|French', 'Sarah Mitchell|English', 'Carlos Ruiz|Spanish', 'Youssef Amrani|Web Dev']
+  .map((x, i) => { const [full_name, track] = x.split('|'); return { id: 't' + i, full_name, track, phone: null, email: null, active: true }; });
+const teacherView = (r) => ({ id: r.full_name, name: r.full_name, track: r.track, phone: r.phone, email: r.email, active: r.active, uid: r.id });
+export const fetchTeachers = async () => teachers.map(teacherView).sort((a, b) => a.name.localeCompare(b.name));
+export const teachersPageData = async () => { await wait(); return { teachers: [...teachers].sort((a, b) => a.full_name.localeCompare(b.full_name)), sessions: sessions.map((s) => ({ teacher: s.teacher, dur_min: s.dur, enrolled: s.enrolled })) }; };
+export const insertTeacher = async (t) => {
+  await wait();
+  if (teachers.some((x) => x.full_name === t.full_name)) throw Object.assign(new Error('duplicate'), { code: '23505' });
+  const row = { id: uid(), active: true, phone: null, email: null, ...t };
+  teachers.push(row); emit(); return row;
+};
+export const updateTeacher = async (id, patch) => {
+  await wait();
+  const old = teachers.find((x) => x.id === id);
+  if (patch.full_name && patch.full_name !== old.full_name) {
+    if (teachers.some((x) => x.full_name === patch.full_name)) throw Object.assign(new Error('duplicate'), { code: '23505' });
+    sessions = sessions.map((s) => (s.teacher === old.full_name ? { ...s, teacher: patch.full_name } : s));
+  }
+  teachers = teachers.map((x) => (x.id === id ? { ...x, ...patch } : x)); emit();
+};
+export const deleteTeacher = async (id) => {
+  await wait();
+  const old = teachers.find((x) => x.id === id);
+  if (sessions.some((s) => s.teacher === old.full_name)) throw new Error('teacher_has_sessions');
+  teachers = teachers.filter((x) => x.id !== id); emit();
+};
+
+/* ------------------------------ settings ------------------------------ */
+let center = { name: 'Atlas Academy', city: 'Marrakech campus', phone: '+212 5 24 00 00 00', email: 'contact@atlas-academy.ma', address: 'Guéliz, Marrakech' };
+let staffList = [{ user_id: 'demo-user', email: 'demo@atlas-academy.ma', role: 'admin', created_at: iso(30) }];
+export const getCenterProfile = async () => ({ name: center.name, city: center.city });
+export const getCenterSettings = async () => { await wait(); return { ...center }; };
+export const saveCenterSettings = async (patch) => { await wait(); center = { ...center, ...patch }; emit(); return center; };
+export const listStaff = async () => { await wait(); return staffList.map((s) => ({ ...s })); };
+export const addStaff = async (email, role) => {
+  await wait();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.startsWith('ghost')) throw new Error('user_not_found');
+  staffList = [...staffList.filter((s) => s.email !== email), { user_id: uid(), email, role, created_at: new Date().toISOString() }]; emit();
+};
+export const removeStaff = async (id) => { await wait(); if (id === 'demo-user') throw new Error('cannot_remove_self'); staffList = staffList.filter((s) => s.user_id !== id); emit(); };
+export const changePassword = async () => { await wait(); };
