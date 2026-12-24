@@ -4,12 +4,12 @@ import LangSwitch from './LangSwitch';
 import { useCenter } from '../lib/center';
 
 /** Layout for anonymous visitors (placement test) – no sidebar, no private data */
-export default function PublicShell({ go, children }) {
+export default function PublicShell({ go, children, hideNote = false }) {
   const { t, lang, setLang } = useLang();
   const center = useCenter();
   return (
     <div className="min-h-screen font-sans">
-      <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-line bg-white/80 px-4 backdrop-blur sm:px-8">
+      <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b border-line bg-white/80 px-4 backdrop-blur sm:px-8">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white shadow-sm shadow-brand/30"><Languages size={18} /></div>
         <div className="leading-tight">
           <div className="text-sm font-semibold">{center.name}</div>
@@ -24,7 +24,7 @@ export default function PublicShell({ go, children }) {
       </header>
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8 sm:py-12">
         {children}
-        <p className="text-center text-xs text-slate-400">{t.auth.publicNote}</p>
+        {!hideNote && <p className="text-center text-xs text-slate-400">{t.auth.publicNote}</p>}
       </main>
     </div>
   );

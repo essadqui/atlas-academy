@@ -212,3 +212,63 @@ export const addStaff = async (email, role) => {
 };
 export const removeStaff = async (id) => { await wait(); if (id === 'demo-user') throw new Error('cannot_remove_self'); staffList = staffList.filter((s) => s.user_id !== id); emit(); };
 export const changePassword = async () => { await wait(); };
+
+/* ------------------------------ weekly exercises ------------------------------ */
+let exercises = [];
+let deliveries = [];
+const hex = () => Array.from({ length: 36 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+const courseOfEx = (e) => sessions.filter((s) => s.track === e.track && (s.level || null) === (e.level || null) && s.title === e.course_title).map((s) => s.id);
+const studentsOfEx = (e) => { const ids = courseOfEx(e); return students.filter((s) => ids.includes(s.session_id) && s.status !== 'inactive'); };
+const demoContent = (c) => ({
+  title: c.courseTitle + ' – weekly practice',
+  body: '1. Fill in the blank: She ___ to school every day.\n\n2. Choose the right option: a) goes  b) go  c) going\n\n3. Translate into the target language: "I like learning languages."\n\n4. Short reading: Maya wakes up early. She drinks coffee and reads the news. Question: What does Maya read?\n\n5. Short writing: describe your week in 3-5 sentences.\n\n(Demo content – the live app asks Gemini for a real exercise at your students\' level.)',
+  answer_key: '1. goes\n2. a\n3. free\n4. the news\n5. free'
+});
+export const exercisesStatus = async () => ({ whatsapp: true, gemini: true, cron: true });
+export const exercisesPageData = async (weekStart) => {
+  await wait();
+  const ex = exercises.filter((e) => e.week_start === weekStart);
+  return {
+    sessions: sessions.map(({ id, title, track, level, enrolled }) => ({ id, title, track, level, enrolled })),
+    students: students.filter((s) => s.session_id && s.status !== 'inactive').map(({ id, full_name, phone, session_id, status }) => ({ id, full_name, phone, session_id, status })),
+    exercises: ex.map((e) => ({ ...e })),
+    deliveries: deliveries.filter((d) => ex.some((e) => e.id === d.exercise_id)).map((d) => ({ ...d }))
+  };
+};
+export const generateExercise = async (course, weekStart, overwrite = false) => {
+  await wait();
+  const c = demoContent(course);
+  const existing = exercises.find((e) => e.week_start === weekStart && e.course_title === course.courseTitle && e.track === course.track && (e.level || null) === (course.level || null));
+  if (existing && existing.status !== 'draft') throw new Error('exists');
+  if (existing) { if (overwrite) Object.assign(existing, { title: c.title + ' (v2)', body: c.body, answer_key: c.answer_key, generated_by: 'ai' }); emit(); return { exercise: { ...existing } }; }
+  const row = { id: uid(), week_start: weekStart, course_title: course.courseTitle, track: course.track, level: course.level || null, title: c.title, body: c.body, answer_key: c.answer_key, status: 'draft', generated_by: 'ai', approved_at: null, sent_at: null };
+  exercises.push(row); emit(); return { exercise: { ...row } };
+};
+export const insertExercise = async (row) => { await wait(); const e = { id: uid(), answer_key: '', approved_at: null, sent_at: null, generated_by: 'teacher', status: 'draft', ...row }; exercises.push(e); emit(); return { ...e }; };
+export const updateExercise = async (id, patch) => { await wait(); exercises = exercises.map((e) => (e.id === id ? { ...e, ...patch } : e)); emit(); return { ...exercises.find((e) => e.id === id) }; };
+export const deleteExercise = async (id) => { await wait(); exercises = exercises.filter((e) => e.id !== id); deliveries = deliveries.filter((d) => d.exercise_id !== id); emit(); };
+export const ensureDeliveries = async (exerciseId, studentIds) => {
+  studentIds.forEach((sid) => { if (!deliveries.some((d) => d.exercise_id === exerciseId && d.student_id === sid)) deliveries.push({ id: uid(), exercise_id: exerciseId, student_id: sid, token: hex(), status: 'pending', attempts: 0, error: null, opened_at: null }); });
+  return deliveries.filter((d) => d.exercise_id === exerciseId).map((d) => ({ ...d }));
+};
+export const markDeliverySent = async (id) => { deliveries = deliveries.map((d) => (d.id === id ? { ...d, status: 'sent', wa_message_id: 'manual' } : d)); emit(); };
+export const sendExercise = async (exerciseId) => {
+  await wait();
+  const e = exercises.find((x) => x.id === exerciseId);
+  if (!e || e.status === 'draft') throw new Error('not_approved');
+  const studs = studentsOfEx(e);
+  await ensureDeliveries(exerciseId, studs.map((s) => s.id));
+  let sent = 0;
+  deliveries = deliveries.map((d) => { if (d.exercise_id === exerciseId && d.status !== 'sent') { sent++; return { ...d, status: 'sent', attempts: d.attempts + 1, error: null }; } return d; });
+  e.status = 'sent'; e.sent_at = new Date().toISOString(); emit();
+  return { total: studs.length, sent, failed: 0, alreadySent: studs.length - sent };
+};
+export const getExerciseByToken = async (token) => {
+  await wait();
+  const d = deliveries.find((x) => x.token === token);
+  const e = d && exercises.find((x) => x.id === d.exercise_id && x.status !== 'draft');
+  if (!e) return null;
+  const s = students.find((x) => x.id === d.student_id);
+  deliveries = deliveries.map((x) => (x.id === d.id ? { ...x, opened_at: x.opened_at || new Date().toISOString() } : x));
+  return { title: e.title, body: e.body, course_title: e.course_title, track: e.track, level: e.level, week_start: e.week_start, student_name: s ? s.full_name.split(' ')[0] : '' };
+};

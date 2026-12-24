@@ -1,10 +1,10 @@
-import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, CreditCard, Users, BarChart3, Settings, Languages, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, CreditCard, Users, BarChart3, Settings, Languages, X, LogOut } from 'lucide-react';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
 
-const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, CreditCard, Users, BarChart3, Settings];
-const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/payments', '/teachers', '/reports', '/settings'];
+const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, CreditCard, Users, BarChart3, Settings];
+const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/exercises', '/payments', '/teachers', '/reports', '/settings'];
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();

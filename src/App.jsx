@@ -15,6 +15,8 @@ import Reports from './components/Reports';
 import Classes from './components/Classes';
 import Teachers from './components/Teachers';
 import Settings from './components/Settings';
+import Exercises from './components/Exercises';
+import ExercisePage from './components/ExercisePage';
 import PlacementTest from './components/PlacementTest';
 import { useLang } from './lib/lang';
 
@@ -32,6 +34,9 @@ function Routes() {
   const { isStaff, loading } = useAuth();
   const [path, go] = useRoute();
 
+  // Public: a student's private exercise link (/e/<token>) – no login
+  if (path.startsWith('/e/')) return <PublicShell go={go} hideNote><ExercisePage token={path.slice(3)} /></PublicShell>;
+
   // Public: the placement test is reachable by anyone (staff see it inside the admin layout)
   if (path === '/test') {
     return isStaff ? (
@@ -46,7 +51,7 @@ function Routes() {
   if (!isStaff) return <Login go={go} />;
   return (
     <AdminShell path={path} go={go}>
-      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : <Dashboard />}
+      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
     </AdminShell>
   );
 }

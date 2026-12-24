@@ -1,0 +1,50 @@
+/**
+ * POST /api/exercises   (staff only – Authorization: Bearer <Supabase access token>)
+ *   { action: 'status' }
+ *   { action: 'generate', course: { courseTitle, track, level }, weekStart, overwrite? }
+ *   { action: 'send', exerciseId }
+ */
+import { wrap, parseBody, HttpError } from './_lib/http.js';
+import { adminClient } from './_lib/supabase.js';
+import { requireStaff } from './_lib/auth.js';
+import { geminiConfigured } from './_lib/gemini.js';
+import { whatsappConfigured } from './_lib/whatsapp.js';
+import { loadCourses, generateForCourse, sendExercise, courseKey } from './_lib/exercises.js';
+
+const WEEK = /^\d{4}-\d{2}-\d{2}$/;
+
+export default wrap(async (req, res) => {
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); throw new HttpError(405, 'method_not_allowed'); }
+  const db = adminClient();
+  await requireStaff(req, db);
+  const body = parseBody(req);
+
+  if (body.action === 'status') {
+    return res.status(200).json({ whatsapp: whatsappConfigured(), gemini: geminiConfigured(), cron: Boolean(process.env.CRON_SECRET) });
+  }
+
+  if (body.action === 'generate') {
+    if (!geminiConfigured()) throw new HttpError(400, 'gemini_not_configured');
+    const c = body.course || {};
+    if (!WEEK.test(String(body.weekStart))) throw new HttpError(400, 'invalid_week');
+    const courses = await loadCourses(db);
+    const course = courses.find((x) => x.key === courseKey(c.track, c.level || null, c.courseTitle));
+    if (!course) throw new HttpError(404, 'course_not_found');
+    try {
+      const { exercise } = await generateForCourse(db, course, body.weekStart, { overwrite: Boolean(body.overwrite) });
+      return res.status(200).json({ exercise });
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      console.error('generate failed', e?.message);
+      throw new HttpError(502, 'generation_failed');
+    }
+  }
+
+  if (body.action === 'send') {
+    const { data: ex, error } = await db.from('exercises').select('*').eq('id', String(body.exerciseId || '')).maybeSingle();
+    if (error || !ex) throw new HttpError(404, 'exercise_not_found');
+    return res.status(200).json(await sendExercise(db, ex));
+  }
+
+  throw new HttpError(400, 'invalid_action');
+});

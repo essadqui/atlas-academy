@@ -136,3 +136,48 @@ export const changePassword = async (password) => {
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
 };
+
+/* ------------------------------ weekly exercises ------------------------------ */
+export async function exercisesPageData(weekStart) {
+  const [sessions, students, exercises] = await Promise.all([
+    supabase.from('timetable_sessions').select('id,title,track,level,enrolled'),
+    supabase.from('students').select('id,full_name,phone,session_id,status').not('session_id', 'is', null).neq('status', 'inactive'),
+    supabase.from('exercises').select('*').eq('week_start', weekStart)
+  ]);
+  const ex = must(exercises);
+  const deliveries = ex.length
+    ? must(await supabase.from('exercise_deliveries').select('exercise_id,student_id,status,token,opened_at,error').in('exercise_id', ex.map((e) => e.id)))
+    : [];
+  return { sessions: must(sessions), students: must(students), exercises: ex, deliveries };
+}
+export const insertExercise = async (row) => must(await supabase.from('exercises').insert(row).select().single());
+export const updateExercise = async (id, patch) => must(await supabase.from('exercises').update(patch).eq('id', id).select().single());
+export const deleteExercise = async (id) => {
+  const { error } = await supabase.from('exercises').delete().eq('id', id);
+  if (error) throw error;
+};
+/** Creates the private-link rows (one per student) and returns all deliveries of the exercise */
+export async function ensureDeliveries(exerciseId, studentIds) {
+  const up = await supabase.from('exercise_deliveries')
+    .upsert(studentIds.map((id) => ({ exercise_id: exerciseId, student_id: id })), { onConflict: 'exercise_id,student_id', ignoreDuplicates: true });
+  if (up.error) throw up.error;
+  return must(await supabase.from('exercise_deliveries').select('*').eq('exercise_id', exerciseId));
+}
+export const markDeliverySent = async (id) =>
+  must(await supabase.from('exercise_deliveries').update({ status: 'sent', sent_at: new Date().toISOString(), wa_message_id: 'manual', error: null }).eq('id', id).select().single());
+export const getExerciseByToken = async (token) => (must(await supabase.rpc('get_exercise_by_token', { p_token: token })) || [])[0] || null;
+
+async function callExercisesApi(action, payload = {}) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch('/api/exercises', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data.session?.access_token || '') },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status });
+  return json;
+}
+export const exercisesStatus = () => callExercisesApi('status');
+export const generateExercise = (course, weekStart, overwrite = false) => callExercisesApi('generate', { course, weekStart, overwrite });
+export const sendExercise = (exerciseId) => callExercisesApi('send', { exerciseId });
