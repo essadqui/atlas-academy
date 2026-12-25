@@ -21,7 +21,7 @@ export async function requireStaff(req, db) {
   if (!user?.id) throw new HttpError(401, 'unauthorized');
 
   // 2) Is that user in public.staff? This step needs the service key.
-  const { data: row, error } = await db.from('staff').select('role').eq('user_id', user.id).maybeSingle();
+  const { data: row, error } = await db.from('staff').select('role,teacher_id').eq('user_id', user.id).maybeSingle();
   if (error) {
     const msg = String(error.message || '');
     if (/invalid api key|jwt|apikey|unauthorized|not authorized/i.test(msg) || error.code === 'PGRST301') throw new HttpError(500, 'server_key_invalid');
@@ -29,7 +29,7 @@ export async function requireStaff(req, db) {
     throw new HttpError(500, 'database_error', { detail: dbDetail(error) });
   }
   if (!row) throw new HttpError(403, 'forbidden');
-  return { user, role: row.role };
+  return { user, role: row.role, teacherId: row.teacher_id || null };
 }
 
 /** Cron endpoints: Vercel sends "Authorization: Bearer $CRON_SECRET" automatically */

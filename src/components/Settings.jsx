@@ -3,7 +3,7 @@ import { Building2, ShieldCheck, KeyRound, Languages, Loader, Check, Trash2, Use
 import { Card, Skeleton, Select } from './ui';
 import LangSwitch from './LangSwitch';
 import { useLive } from '../lib/useLive';
-import { getCenterSettings, saveCenterSettings, listStaff, addStaff, removeStaff, changePassword, errKind } from '../lib/db';
+import { getCenterSettings, saveCenterSettings, fetchTeachers, listStaff, addStaff, removeStaff, changePassword, errKind } from '../lib/db';
 import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
 import { useToast } from '../lib/toast';
@@ -75,14 +75,18 @@ function Team() {
   const { data, loading, error, reload } = useLive(listStaff, NO_TABLES);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('staff');
+  const [teacherId, setTeacherId] = useState('');
+  const [teachers, setTeachers] = useState([]);
+  useEffect(() => { fetchTeachers().then(setTeachers).catch(() => setTeachers([])); }, []);
   const [busy, setBusy] = useState(false);
 
   const fail = (e) => { const k = errKind(e); toast.error(k === 'notFound' ? s.notFound : k === 'self' ? s.cannotSelf : t.msg.genericError); };
   const add = async (e) => {
     e.preventDefault();
     if (!email.trim()) return;
+    if (role === 'teacher' && !teacherId) { toast.error(s.pickTeacher); return; }
     setBusy(true);
-    try { await addStaff(email.trim(), role); toast.success(s.added); setEmail(''); reload(); } catch (er) { fail(er); } finally { setBusy(false); }
+    try { await addStaff(email.trim(), role, teacherId); toast.success(s.added); setEmail(''); reload(); } catch (er) { fail(er); } finally { setBusy(false); }
   };
   const remove = async (m) => { try { await removeStaff(m.user_id); toast.success(s.removed); reload(); } catch (er) { fail(er); } };
 
@@ -98,7 +102,7 @@ function Team() {
                 {(data || []).map((m) => (
                   <tr key={m.user_id}>
                     <td className="px-4 py-2.5" dir="ltr"><span className="font-medium">{m.email}</span>{(m.user_id === user?.id || m.email === user?.email) && <span className="ms-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-brand">{s.you}</span>}</td>
-                    <td className="px-4 py-2.5"><span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (m.role === 'admin' ? 'bg-violet-50 text-violet-700' : 'bg-slate-100 text-slate-700')}>{m.role === 'admin' ? s.roleAdmin : s.roleStaff}</span></td>
+                    <td className="px-4 py-2.5"><span className={'rounded-full px-2.5 py-1 text-xs font-medium ' + (m.role === 'admin' ? 'bg-violet-50 text-violet-700' : m.role === 'teacher' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700')}>{m.role === 'admin' ? s.roleAdmin : m.role === 'teacher' ? s.roleTeacher + (m.teacher_name ? ' · ' + m.teacher_name : '') : s.roleStaff}</span></td>
                     <td className="px-4 py-2.5 text-end">{m.user_id !== user?.id && m.email !== user?.email && <button onClick={() => remove(m)} title={s.removeBtn} aria-label={s.removeBtn} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"><Trash2 size={15} /></button>}</td>
                   </tr>
                 ))}
@@ -111,7 +115,8 @@ function Team() {
         <p className="mt-1 text-xs text-slate-500">{s.addHelp}</p>
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <label className="min-w-[14rem] flex-[2]"><span className="mb-1 block text-xs font-medium text-slate-500">{s.email}</span><input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls + ' text-start'} /></label>
-          <Select className="w-36" label={s.colRole} value={role} onChange={setRole}><option value="staff">{s.roleStaff}</option><option value="admin">{s.roleAdmin}</option></Select>
+          <Select className="w-36" label={s.colRole} value={role} onChange={setRole}><option value="staff">{s.roleStaff}</option><option value="admin">{s.roleAdmin}</option><option value="teacher">{s.roleTeacher}</option></Select>
+          {role === 'teacher' && <Select className="w-48" label={s.teacherRecord} value={teacherId} onChange={setTeacherId}><option value="">{s.pickTeacher}</option>{teachers.map((tc) => <option key={tc.uid} value={tc.uid}>{tc.name}</option>)}</Select>}
           <button type="submit" disabled={busy || !email.trim()} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-brand/30 transition-all hover:bg-indigo-600 disabled:opacity-60">{busy ? <Loader size={15} className="animate-spin" /> : <UserPlus size={15} />}{s.addBtn}</button>
         </div>
       </form>

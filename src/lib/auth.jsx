@@ -33,14 +33,14 @@ export function AuthProvider({ children }) {
     if (!uid) return undefined;
     let alive = true;
     setLoading(true);
-    supabase.from('staff').select('role').eq('user_id', uid).maybeSingle().then(({ data, error }) => {
+    supabase.from('staff').select('role,teacher_id').eq('user_id', uid).maybeSingle().then(({ data, error }) => {
       if (!alive) return;
       if (error || !data) {
         setStaff(false);
         setDenied(error ? 'error' : 'not_staff');   // 'error' = could not read public.staff (schema missing?)
         supabase.auth.signOut();          // authenticated but not allow-listed -> kick out
       } else {
-        setStaff({ role: data.role });
+        setStaff({ role: data.role, teacherId: data.teacher_id });
         setDenied(false);
       }
       setLoading(false);
@@ -56,7 +56,7 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(() => supabase.auth.signOut(), []);
 
   const value = useMemo(() => ({
-    configured: isConfigured, user: session?.user ?? null, isStaff: Boolean(staff), role: staff?.role ?? null,
+    configured: isConfigured, user: session?.user ?? null, isStaff: Boolean(staff), role: staff?.role ?? null, isTeacher: staff?.role === 'teacher',
     loading, denied, signIn, signOut
   }), [session, staff, loading, denied, signIn, signOut]);
 

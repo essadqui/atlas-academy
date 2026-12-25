@@ -205,7 +205,7 @@ export const getCenterProfile = async () => ({ name: center.name, city: center.c
 export const getCenterSettings = async () => { await wait(); return { ...center }; };
 export const saveCenterSettings = async (patch) => { await wait(); center = { ...center, ...patch }; emit(); return center; };
 export const listStaff = async () => { await wait(); return staffList.map((s) => ({ ...s })); };
-export const addStaff = async (email, role) => {
+export const addStaff = async (email, role, teacherId = null) => {
   await wait();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.startsWith('ghost')) throw new Error('user_not_found');
   staffList = [...staffList.filter((s) => s.email !== email), { user_id: uid(), email, role, created_at: new Date().toISOString() }]; emit();
@@ -284,6 +284,13 @@ export const gradeSubmission = async (deliveryId, score, feedback) => {
   const s = submissions.find((x) => x.delivery_id === deliveryId);
   if (!s) throw new Error('not_found');
   Object.assign(s, { score, feedback, graded_at: new Date().toISOString() }); emit(); return { ...s };
+};
+export const pendingSubmissions = async () => {
+  await wait();
+  return submissions.filter((x) => !x.graded_at).map((x) => {
+    const d = deliveries.find((y) => y.id === x.delivery_id); const e = d && exercises.find((y) => y.id === d.exercise_id); const s = d && students.find((y) => y.id === d.student_id);
+    return e && s ? { delivery_id: x.delivery_id, exercise_id: e.id, student_name: s.full_name, course_title: e.course_title, exercise_title: e.title, submitted_at: x.submitted_at } : null;
+  }).filter(Boolean).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
 };
 export const getExerciseByToken = async (token) => {
   await wait();

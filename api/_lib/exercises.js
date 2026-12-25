@@ -7,9 +7,11 @@ const MAX_ATTEMPTS = 5;
 export const courseKey = (track, level, title) => [track, level || '', title].join('|');
 
 /** A course = every class with the same track + level + title; its students = all active students of those classes */
-export async function loadCourses(db) {
+export async function loadCourses(db, { teacher = null } = {}) {
+  let sq = db.from('timetable_sessions').select('id,title,track,level');
+  if (teacher) sq = sq.eq('teacher', teacher);   // a teacher only gets the courses of their own classes
   const [s, st] = await Promise.all([
-    db.from('timetable_sessions').select('id,title,track,level'),
+    sq,
     db.from('students').select('id,full_name,phone,session_id,status').not('session_id', 'is', null).neq('status', 'inactive')
   ]);
   if (s.error) throw s.error;

@@ -31,7 +31,7 @@ function Splash() {
 }
 
 function Routes() {
-  const { isStaff, loading } = useAuth();
+  const { isStaff, isTeacher, loading } = useAuth();
   const [path, go] = useRoute();
 
   // Public: a student's private exercise link (/e/<token>) – no login
@@ -39,7 +39,7 @@ function Routes() {
 
   // Public: the placement test is reachable by anyone (staff see it inside the admin layout)
   if (path === '/test') {
-    return isStaff ? (
+    return isStaff && !isTeacher ? (
       <AdminShell path={path} go={go}><PlacementTest staff goDashboard={() => go('/')} /></AdminShell>
     ) : (
       <PublicShell go={go}><PlacementTest /></PublicShell>
@@ -49,6 +49,7 @@ function Routes() {
   // Private: dashboard + timetable (and all financial KPIs) require a staff session
   if (loading) return <Splash />;
   if (!isStaff) return <Login go={go} />;
+  if (isTeacher) return <AdminShell path="/exercises" go={go}><Exercises /></AdminShell>;   // teachers only get their exercises
   return (
     <AdminShell path={path} go={go}>
       {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}

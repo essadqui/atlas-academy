@@ -126,3 +126,13 @@ Students open their private link `/e/<token>`, type an answer under each task an
 They can edit and re-send until the teacher grades it. In **Exercises → course → Student answers** the teacher
 reads the answers, gives a score out of 20 and a comment; the student sees both on the same link.
 Run `supabase/migration-004-exercise-submissions.sql` once in the Supabase SQL Editor (after migration 003).
+
+## Teacher logins and the notification bell (migration 005)
+
+Run `supabase/migration-005-teacher-access.sql` once (after 003 and 004).
+1. Supabase → Authentication → Users → **Add user** (the teacher's email and a password).
+2. In the app: **Settings → Team → Role = Teacher**, pick the teacher record, add their email.
+3. The teacher signs in and sees only the **Exercises** page for the classes where they are the teacher
+   (name must match the Teachers page). No payments, reports, settings or other teachers' classes.
+
+The bell in the top bar shows how many student answers are waiting for a grade (teachers: their own courses; office staff: all).

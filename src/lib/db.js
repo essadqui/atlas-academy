@@ -130,7 +130,7 @@ export const getCenterSettings = async () => must(await supabase.from('center_se
 export const saveCenterSettings = async (patch) =>
   must(await supabase.from('center_settings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', 1).select().single());
 export const listStaff = async () => must(await supabase.rpc('list_staff'));
-export const addStaff = async (email, role) => must(await supabase.rpc('add_staff', { p_email: email, p_role: role }));
+export const addStaff = async (email, role, teacherId = null) => must(await supabase.rpc('add_staff', { p_email: email, p_role: role, p_teacher: role === 'teacher' ? teacherId : null }));
 export const removeStaff = async (userId) => must(await supabase.rpc('remove_staff', { p_user: userId }));
 export const changePassword = async (password) => {
   const { error } = await supabase.auth.updateUser({ password });
@@ -141,7 +141,7 @@ export const changePassword = async (password) => {
 export async function exercisesPageData(weekStart) {
   const [sessions, students, exercises] = await Promise.all([
     supabase.from('timetable_sessions').select('id,title,track,level,enrolled'),
-    supabase.from('students').select('id,full_name,phone,session_id,status').not('session_id', 'is', null).neq('status', 'inactive'),
+    supabase.rpc('exercise_students'),   // office staff: all active students; teacher: only their own classes' students
     supabase.from('exercises').select('*').eq('week_start', weekStart)
   ]);
   const ex = must(exercises);
@@ -170,6 +170,7 @@ export const listSubmissions = async (exerciseId) =>
   must(await supabase.from('exercise_deliveries').select('id,student_id,exercise_submissions(answers,submitted_at,score,feedback,graded_at)').eq('exercise_id', exerciseId));
 export const gradeSubmission = async (deliveryId, score, feedback, userId) =>
   must(await supabase.from('exercise_submissions').update({ score, feedback, graded_at: new Date().toISOString(), graded_by: userId || null }).eq('delivery_id', deliveryId).select().single());
+export const pendingSubmissions = async () => must(await supabase.rpc('pending_submissions'));
 export const getExerciseByToken = async (token) => (must(await supabase.rpc('get_exercise_by_token', { p_token: token })) || [])[0] || null;
 
 async function callExercisesApi(action, payload = {}) {

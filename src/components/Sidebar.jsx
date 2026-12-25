@@ -8,7 +8,7 @@ const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/exercises
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();
-  const { user, role, signOut } = useAuth();
+  const { user, role, isTeacher, signOut } = useAuth();
   const center = useCenter();
   const cur = ROUTES.indexOf(path);
   const initials = (user?.email || 'SA').slice(0, 2).toUpperCase();
@@ -33,6 +33,7 @@ export default function Sidebar({ open, onClose, path, go }) {
           {t.nav.map((label, i) => {
             const NavIcon = ICONS[i];
             const live = Boolean(ROUTES[i]);
+            if (isTeacher && ROUTES[i] !== '/exercises') return null;
             return (
               <a
                 key={i}

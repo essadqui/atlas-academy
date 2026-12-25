@@ -16,8 +16,17 @@ const WEEK = /^\d{4}-\d{2}-\d{2}$/;
 export default wrap(async (req, res) => {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); throw new HttpError(405, 'method_not_allowed'); }
   const db = adminClient();
-  await requireStaff(req, db);
+  const who = await requireStaff(req, db);
   const body = parseBody(req);
+
+  // A teacher account may only work on the courses of the classes they teach.
+  let teacher = null;
+  if (who.role === 'teacher') {
+    const { data: tr, error: te } = who.teacherId ? await db.from('teachers').select('full_name').eq('id', who.teacherId).maybeSingle() : { data: null, error: null };
+    if (te) throw te;
+    if (!tr) throw new HttpError(403, 'forbidden');
+    teacher = tr.full_name;
+  }
 
   if (body.action === 'status') {
     return res.status(200).json({ whatsapp: whatsappConfigured(), gemini: geminiConfigured(), cron: Boolean(process.env.CRON_SECRET) });
@@ -28,7 +37,7 @@ export default wrap(async (req, res) => {
     await assertDatabase(db);
     const c = body.course || {};
     if (!WEEK.test(String(body.weekStart))) throw new HttpError(400, 'invalid_week');
-    const courses = await loadCourses(db);
+    const courses = await loadCourses(db, { teacher });
     const course = courses.find((x) => x.key === courseKey(c.track, c.level || null, c.courseTitle));
     if (!course) throw new HttpError(404, 'course_not_found');
     try {
@@ -52,6 +61,10 @@ export default wrap(async (req, res) => {
     await assertDatabase(db);
     const { data: ex, error } = await db.from('exercises').select('*').eq('id', String(body.exerciseId || '')).maybeSingle();
     if (error || !ex) throw new HttpError(404, 'exercise_not_found');
+    if (teacher) {
+      const own = await loadCourses(db, { teacher });
+      if (!own.some((c) => c.key === courseKey(ex.track, ex.level || null, ex.course_title))) throw new HttpError(403, 'forbidden');
+    }
     return res.status(200).json(await sendExercise(db, ex));
   }
 

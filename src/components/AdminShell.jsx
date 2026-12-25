@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Menu, Search, Bell } from 'lucide-react';
+import { Menu, Search } from 'lucide-react';
 import { useLang } from '../lib/lang';
 import Sidebar from './Sidebar';
 import LangSwitch from './LangSwitch';
+import NotificationBell from './NotificationBell';
 
 export default function AdminShell({ path, go, children }) {
   const { t, lang, setLang } = useLang();
@@ -19,10 +20,7 @@ export default function AdminShell({ path, go, children }) {
           </div>
           <div className="ms-auto flex items-center gap-2 sm:gap-3">
             <LangSwitch lang={lang} setLang={setLang} />
-            <button className="relative rounded-lg border border-line p-2 text-slate-600 transition-colors hover:bg-slate-50" aria-label="Notifications">
-              <Bell size={18} />
-              <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-brand ring-2 ring-white"></span>
-            </button>
+            <NotificationBell go={go} />
           </div>
         </header>
         <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">{children}</main>
