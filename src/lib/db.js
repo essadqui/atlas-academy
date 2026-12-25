@@ -146,7 +146,7 @@ export async function exercisesPageData(weekStart) {
   ]);
   const ex = must(exercises);
   const deliveries = ex.length
-    ? must(await supabase.from('exercise_deliveries').select('exercise_id,student_id,status,token,opened_at,error').in('exercise_id', ex.map((e) => e.id)))
+    ? must(await supabase.from('exercise_deliveries').select('exercise_id,student_id,status,token,opened_at,error,exercise_submissions(submitted_at,graded_at)').in('exercise_id', ex.map((e) => e.id)))
     : [];
   return { sessions: must(sessions), students: must(students), exercises: ex, deliveries };
 }
@@ -165,6 +165,11 @@ export async function ensureDeliveries(exerciseId, studentIds) {
 }
 export const markDeliverySent = async (id) =>
   must(await supabase.from('exercise_deliveries').update({ status: 'sent', sent_at: new Date().toISOString(), wa_message_id: 'manual', error: null }).eq('id', id).select().single());
+export const submitExercise = async (token, answers) => must(await supabase.rpc('submit_exercise_by_token', { p_token: token, p_answers: answers }));
+export const listSubmissions = async (exerciseId) =>
+  must(await supabase.from('exercise_deliveries').select('id,student_id,exercise_submissions(answers,submitted_at,score,feedback,graded_at)').eq('exercise_id', exerciseId));
+export const gradeSubmission = async (deliveryId, score, feedback, userId) =>
+  must(await supabase.from('exercise_submissions').update({ score, feedback, graded_at: new Date().toISOString(), graded_by: userId || null }).eq('delivery_id', deliveryId).select().single());
 export const getExerciseByToken = async (token) => (must(await supabase.rpc('get_exercise_by_token', { p_token: token })) || [])[0] || null;
 
 async function callExercisesApi(action, payload = {}) {

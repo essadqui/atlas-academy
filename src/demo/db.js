@@ -216,6 +216,8 @@ export const changePassword = async () => { await wait(); };
 /* ------------------------------ weekly exercises ------------------------------ */
 let exercises = [];
 let deliveries = [];
+let submissions = [];   // { delivery_id, answers, submitted_at, score, feedback, graded_at }
+const subOf = (id) => { const s = submissions.find((x) => x.delivery_id === id); return s ? { ...s } : null; };
 const hex = () => Array.from({ length: 36 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
 const courseOfEx = (e) => sessions.filter((s) => s.track === e.track && (s.level || null) === (e.level || null) && s.title === e.course_title).map((s) => s.id);
 const studentsOfEx = (e) => { const ids = courseOfEx(e); return students.filter((s) => ids.includes(s.session_id) && s.status !== 'inactive'); };
@@ -232,7 +234,7 @@ export const exercisesPageData = async (weekStart) => {
     sessions: sessions.map(({ id, title, track, level, enrolled }) => ({ id, title, track, level, enrolled })),
     students: students.filter((s) => s.session_id && s.status !== 'inactive').map(({ id, full_name, phone, session_id, status }) => ({ id, full_name, phone, session_id, status })),
     exercises: ex.map((e) => ({ ...e })),
-    deliveries: deliveries.filter((d) => ex.some((e) => e.id === d.exercise_id)).map((d) => ({ ...d }))
+    deliveries: deliveries.filter((d) => ex.some((e) => e.id === d.exercise_id)).map((d) => ({ ...d, exercise_submissions: subOf(d.id) }))
   };
 };
 export const generateExercise = async (course, weekStart, overwrite = false, topic = '') => {
@@ -264,6 +266,25 @@ export const sendExercise = async (exerciseId) => {
   e.status = 'sent'; e.sent_at = new Date().toISOString(); emit();
   return { total: studs.length, sent, failed: 0, alreadySent: studs.length - sent };
 };
+export const submitExercise = async (token, answers) => {
+  await wait();
+  const d = deliveries.find((x) => x.token === token);
+  const e = d && exercises.find((x) => x.id === d.exercise_id && x.status !== 'draft');
+  if (!e) return 'notfound';
+  if (!Array.isArray(answers) || !answers.length || answers.length > 40 || answers.some((a) => typeof a !== 'string' || a.length > 3000) || !answers.some((a) => a.trim())) return 'invalid';
+  const old = submissions.find((x) => x.delivery_id === d.id);
+  if (old?.graded_at) return 'graded';
+  if (old) Object.assign(old, { answers, submitted_at: new Date().toISOString() });
+  else submissions.push({ delivery_id: d.id, answers, submitted_at: new Date().toISOString(), score: null, feedback: null, graded_at: null });
+  emit(); return 'ok';
+};
+export const listSubmissions = async (exerciseId) => { await wait(); return deliveries.filter((d) => d.exercise_id === exerciseId).map((d) => ({ id: d.id, student_id: d.student_id, exercise_submissions: subOf(d.id) })); };
+export const gradeSubmission = async (deliveryId, score, feedback) => {
+  await wait();
+  const s = submissions.find((x) => x.delivery_id === deliveryId);
+  if (!s) throw new Error('not_found');
+  Object.assign(s, { score, feedback, graded_at: new Date().toISOString() }); emit(); return { ...s };
+};
 export const getExerciseByToken = async (token) => {
   await wait();
   const d = deliveries.find((x) => x.token === token);
@@ -271,5 +292,5 @@ export const getExerciseByToken = async (token) => {
   if (!e) return null;
   const s = students.find((x) => x.id === d.student_id);
   deliveries = deliveries.map((x) => (x.id === d.id ? { ...x, opened_at: x.opened_at || new Date().toISOString() } : x));
-  return { title: e.title, body: e.body, course_title: e.course_title, track: e.track, level: e.level, week_start: e.week_start, student_name: s ? s.full_name.split(' ')[0] : '' };
+  return { title: e.title, body: e.body, course_title: e.course_title, track: e.track, level: e.level, week_start: e.week_start, student_name: s ? s.full_name.split(' ')[0] : '', submission: subOf(d.id) };
 };

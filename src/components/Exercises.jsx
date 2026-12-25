@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Sparkles, Pencil, Eye, Send, RotateCcw, Loader, AlertTriangle, RefreshCw, CalendarClock, MessageCircle, BookOpen, FileEdit, CheckCircle2, Send as SendIcon, Info } from 'lucide-react';
 import { Card, Skeleton } from './ui';
 import ExerciseModal from './ExerciseModal';
+import { oneSub } from '../lib/tasks';
 import { useLive } from '../lib/useLive';
 import { exercisesPageData, exercisesStatus, generateExercise, insertExercise, sendExercise } from '../lib/db';
 import { trackOf, trackLabel } from '../timetableData';
@@ -9,7 +10,7 @@ import { weekStartFor } from '../lib/weeks';
 import { useToast } from '../lib/toast';
 import { useLang } from '../lib/lang';
 
-const TABLES = ['exercises', 'exercise_deliveries', 'students', 'timetable_sessions'];
+const TABLES = ['exercises', 'exercise_deliveries', 'exercise_submissions', 'students', 'timetable_sessions'];
 const STATUS_STYLE = { none: 'bg-slate-100 text-slate-600', draft: 'bg-amber-50 text-amber-700', approved: 'bg-indigo-50 text-brand', sent: 'bg-emerald-50 text-emerald-700' };
 
 export default function Exercises() {
@@ -65,7 +66,8 @@ export default function Exercises() {
     return [...map.values()].filter((c) => c.students.length).sort((a, b) => a.title.localeCompare(b.title)).map((c) => {
       const exercise = data.exercises.find((e) => e.course_title === c.title && e.track === c.track && (e.level || null) === c.level) || null;
       const dl = exercise ? data.deliveries.filter((d) => d.exercise_id === exercise.id) : [];
-      return { ...c, exercise, sent: dl.filter((d) => d.status === 'sent').length, failedN: dl.filter((d) => d.status === 'failed').length, opened: dl.filter((d) => d.opened_at).length };
+      const subs = dl.map((d) => oneSub(d.exercise_submissions)).filter(Boolean);
+      return { ...c, exercise, submitted: subs.length, toGrade: subs.filter((s) => !s.graded_at).length, sent: dl.filter((d) => d.status === 'sent').length, failedN: dl.filter((d) => d.status === 'failed').length, opened: dl.filter((d) => d.opened_at).length };
     });
   }, [data]);
 
@@ -168,6 +170,9 @@ export default function Exercises() {
                   {badge(c)}
                 </div>
                 {ex && <p className="mt-3 line-clamp-1 text-sm text-slate-600" dir="ltr">{ex.title}</p>}
+                {ex && ex.status !== 'draft' && c.submitted > 0 && (
+                  <button onClick={() => setOpenId(ex.id)} className="mt-2 flex flex-wrap items-center gap-x-3 text-start text-xs font-medium"><span className="text-brand">{c.submitted}/{c.students.length} {x.cardSubmitted}</span>{c.toGrade > 0 && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700">{c.toGrade} {x.cardToGrade}</span>}</button>
+                )}
                 {ex?.status === 'sent' && (
                   <p className="mt-2 flex flex-wrap gap-x-3 text-xs font-medium"><span className="text-emerald-700">{c.sent}/{c.students.length} {x.delivered}</span><span className="text-slate-500">{c.opened} {x.opened}</span>{c.failedN > 0 && <span className="text-rose-600">{c.failedN} {x.failed}</span>}</p>
                 )}

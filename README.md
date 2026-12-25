@@ -4,7 +4,7 @@
 |---|---|
 | UI | React 18, Vite, Tailwind CSS 3, Lucide icons, FR / AR (RTL) / EN |
 | Database + Auth + Realtime | Supabase (PostgreSQL with Row Level Security) |
-| AI grading | `api/grade-placement.js` – Vercel Serverless Function → Google Gemini `gemini-2.5-flash` |
+| AI grading | `api/grade-placement.js` – Vercel Serverless Function → Google Gemini `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`) |
 | Hosting | Vercel |
 
 ## Access model
@@ -12,7 +12,7 @@
 | Route | Who | What |
 |---|---|---|
 | `/test` | **Everyone** (no login) | AI placement test, real open class groups, one-click enrollment |
-| `/`, `/timetable` | **Staff only** | Dashboard, financial KPIs, payments, timetable |
+| `/`, `/timetable`, `/students`, `/classes`, `/payments`, `/teachers`, `/reports`, `/settings` | **Staff only** | Everything else (settings and team management: admins only) |
 
 Staff = a Supabase Auth user whose id is listed in `public.staff`. Anonymous visitors have **no direct table access**;
 the placement test uses three validated `SECURITY DEFINER` functions (`list_open_sessions`, `save_placement_result`,
@@ -31,6 +31,12 @@ the placement test uses three validated `SECURITY DEFINER` functions (`list_open
    select id, 'admin' from auth.users where email = 'you@your-school.ma';
    ```
 5. **Project Settings → API**: copy the *Project URL* and the *anon public* key.
+
+### Database updates (run in this order, once each, in the SQL Editor)
+1. `supabase/schema.sql` – first install (already includes everything below for NEW projects)
+2. `supabase/migration-001-student-seats.sql` – keeps class seat counts correct (existing projects only)
+3. `supabase/migration-002-teachers-settings.sql` – Teachers, Settings and team management (existing projects only)
+4. `supabase/migration-003-weekly-exercises.sql` – Weekly exercises (existing projects only)
 
 ## 2. Local development
 
@@ -85,3 +91,38 @@ src/components/               Login, Dashboard, Timetable, PlacementTest, modals
 src/i18n.js                   all FR / AR / EN strings (EN is the reference)
 vercel.json                   SPA rewrites, security headers, CSP
 ```
+
+## Weekly exercises (AI draft -> teacher approval -> WhatsApp)
+
+**How it works**
+1. **Sunday 18:00 (Morocco)** – a scheduled job asks Gemini for an exercise for every course that has students and saves it as a *draft*.
+2. **During the week** – teachers open **Exercises**, read the draft, edit it if needed and press **Approve**.
+3. **Monday 08:00** – a second scheduled job sends every *approved* exercise to each student on WhatsApp.
+   The message contains a private link `https://YOUR-SITE/e/<token>` to a page showing only that exercise (no login, no answer key).
+   Teachers can also press **Send now**, or **Send manually** (opens WhatsApp with the message ready) if WhatsApp automation is not set up.
+
+A *course* = classes sharing the same title + language + level (e.g. both weekly "German B1" sessions get one exercise).
+
+**One-time setup**
+1. Run `supabase/migration-003-weekly-exercises.sql` in the Supabase SQL Editor.
+2. Add these environment variables in Vercel (Settings > Environment Variables), then redeploy:
+   `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` (+ the four `WHATSAPP_*` ones for automatic sending). See `.env.example`.
+3. WhatsApp Cloud API (Meta):
+   - https://developers.facebook.com > create an app (type *Business*) > add the **WhatsApp** product.
+   - Add and verify the phone number you want to send from. Copy its **Phone number ID** -> `WHATSAPP_PHONE_ID`.
+   - Create a **System User** token with the `whatsapp_business_messaging` permission (permanent) -> `WHATSAPP_TOKEN`.
+   - WhatsApp Manager > **Message templates** > create `weekly_exercise`, category *Utility*, language *French* (`fr`):
+     - Body: `Bonjour {{1}}, votre exercice de la semaine pour {{2}} est prêt. Bon courage !`
+     - Button: type *Visit website*, dynamic URL `https://YOUR-SITE.vercel.app/e/{{1}}`, text "Ouvrir l'exercice".
+     - Wait for Meta's approval. Create the same template in other languages if you want, and set `WHATSAPP_TEMPLATE_LANG`.
+   - Only message students who agreed to receive WhatsApp messages (add consent to your registration form). Meta charges per template message – check their current price list.
+4. Vercel runs the two jobs from `vercel.json` (`crons`). On the Hobby plan jobs run once per schedule, within the scheduled hour.
+
+**Endpoints** (all in `api/`): `exercises.js` (staff: status / generate / send), `cron-generate-exercises.js`, `cron-send-exercises.js`. Shared code is in `api/_lib/`.
+
+## Student answers (migration 004)
+
+Students open their private link `/e/<token>`, type an answer under each task and press **Send**.
+They can edit and re-send until the teacher grades it. In **Exercises → course → Student answers** the teacher
+reads the answers, gives a score out of 20 and a comment; the student sees both on the same link.
+Run `supabase/migration-004-exercise-submissions.sql` once in the Supabase SQL Editor (after migration 003).

@@ -1,12 +1,12 @@
 /**
  * Vercel Serverless Function – POST /api/grade-placement
  *
- * Grades a placement-test writing sample with Google Gemini (gemini-2.5-flash) and returns
+ * Grades a placement-test writing sample with Google Gemini (gemini-3.5-flash-lite) and returns
  *   { cefrLevel, confidence, grammarScore, vocabularyScore, writingScore, feedbackNote }
  *
  * The API key is read from the server-side env var GEMINI_API_KEY and is never sent to the browser.
  */
-const MODEL = 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 const LANGUAGES = new Set(['English', 'French', 'German', 'Spanish']);
@@ -110,8 +110,7 @@ export default async function handler(req, res) {
         generationConfig: {
           temperature: 0.2,
           responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-          thinkingConfig: { thinkingBudget: 0 }
+          responseSchema: RESPONSE_SCHEMA
         }
       }),
       signal: ctrl.signal

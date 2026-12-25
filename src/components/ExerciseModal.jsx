@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { X, Check, Loader, Send, RotateCcw, Sparkles, Trash2, MessageCircle, Eye, Pencil } from 'lucide-react';
+import { X, Check, Loader, Send, RotateCcw, Sparkles, Trash2, MessageCircle, Eye, Pencil, Inbox } from 'lucide-react';
 import ExerciseView from './ExerciseView';
+import ExerciseSubmissions from './ExerciseSubmissions';
 import { updateExercise, deleteExercise, ensureDeliveries, markDeliverySent, generateExercise } from '../lib/db';
 import { toWhatsAppNumber } from '../lib/phone';
 import { useToast } from '../lib/toast';
@@ -20,6 +21,7 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
   const [tab, setTab] = useState('edit');
   const [busy, setBusy] = useState('');
   const [topic, setTopic] = useState('');
+  const [showSubs, setShowSubs] = useState(false);
   const [manual, setManual] = useState(null);       // null = closed, [] = loading, rows = deliveries
   const locked = exercise.status === 'sent';
   const draft = exercise.status === 'draft';
@@ -91,6 +93,16 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
 
           {(exercise.status === 'approved' || exercise.status === 'sent') && (
             <div className="mt-5 rounded-xl border border-line">
+              <button onClick={() => setShowSubs((v) => !v)} className="flex w-full items-center justify-between px-4 py-3 text-start text-sm font-semibold">
+                <span className="flex items-center gap-2"><Inbox size={16} className="text-brand" />{x.subTitle}{course.submitted > 0 && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-brand">{course.submitted}</span>}</span>
+                <span className="text-xs font-medium text-brand">{showSubs ? '–' : x.correct}</span>
+              </button>
+              {showSubs && <div className="border-t border-line"><ExerciseSubmissions exercise={exercise} course={course} version={course.submitted + ':' + course.toGrade} onChanged={onChanged} /></div>}
+            </div>
+          )}
+
+          {(exercise.status === 'approved' || exercise.status === 'sent') && (
+            <div className="mt-3 rounded-xl border border-line">
               <button onClick={manual ? () => setManual(null) : openManual} className="flex w-full items-center justify-between px-4 py-3 text-start text-sm font-semibold">
                 <span className="flex items-center gap-2"><MessageCircle size={16} className="text-emerald-600" />{x.manualTitle}</span>
                 <span className="text-xs font-medium text-brand">{manual ? '–' : x.manual}</span>
