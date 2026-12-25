@@ -44,7 +44,7 @@ export default wrap(async (req, res) => {
       else if (/gemini_http_429/.test(m)) reason = 'gemini_quota';
       else if (/gemini_http_5\d\d/.test(m)) reason = 'gemini_unavailable';
       else if (e?.name === 'AbortError') reason = 'gemini_timeout';
-      throw new HttpError(502, 'generation_failed', { reason });
+      throw new HttpError(502, 'generation_failed', { reason, detail: m.replace(/key=[^\s&]+/gi, 'key=…').slice(0, 220) });
     }
   }
 

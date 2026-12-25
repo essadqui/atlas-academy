@@ -44,7 +44,7 @@ export default function Exercises() {
     if (m.includes('server_key_invalid')) return x.errKeyInvalid;
     if (m.includes('migration_missing')) return x.errMigration;
     if (m.includes('database_error')) return x.errDatabase + (e?.detail ? ' [' + e.detail + ']' : '');
-    if (m.includes('generation_failed')) return x.errGemini;
+    if (m.includes('generation_failed')) return x.errGemini + (e?.detail ? ' [' + e.detail + ']' : '');
     if (m.includes('exists')) return x.errExists;
     if (st === 404 && m === 'api_error') return x.errNoApi;
     if (st === 403) return x.errNotStaff;
