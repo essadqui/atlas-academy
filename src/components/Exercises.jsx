@@ -23,19 +23,34 @@ export default function Exercises() {
   const [status, setStatus] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
   const [bulk, setBulk] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [statusErr, setStatusErr] = useState(null);
+  const [topics, setTopics] = useState({});
   const [openId, setOpenId] = useState(null);
   const [confirming, setConfirming] = useState(null);
   const [sending, setSending] = useState(false);
 
-  useEffect(() => { exercisesStatus().then(setStatus).catch(() => setStatus(null)); }, []);
+  useEffect(() => { exercisesStatus().then(setStatus).catch((e) => { setStatus(null); setStatusErr(e); }); }, []);
 
   const apiError = (e) => {
     const m = String(e?.message || '');
+    const st = e?.status;
+    if (e?.reason === 'gemini_key_invalid') return x.errGeminiKey;
+    if (e?.reason === 'gemini_quota') return x.errQuota;
+    if (e?.reason === 'gemini_unavailable' || e?.reason === 'gemini_timeout') return x.errUnavailable;
     if (m.includes('whatsapp_not_configured')) return x.errWhatsapp;
-    if (m.includes('gemini_not_configured') || m.includes('generation_failed')) return x.errGemini;
+    if (m.includes('gemini_not_configured')) return x.errNoGemini;
+    if (m.includes('server_not_configured')) return x.errNoServiceKey;
+    if (m.includes('server_key_invalid')) return x.errKeyInvalid;
+    if (m.includes('migration_missing')) return x.errMigration;
+    if (m.includes('database_error')) return x.errDatabase;
+    if (m.includes('generation_failed')) return x.errGemini;
     if (m.includes('exists')) return x.errExists;
+    if (st === 404 && m === 'api_error') return x.errNoApi;
+    if (st === 401 || st === 403) return x.errSession;
     return t.msg.genericError;
   };
+  const isConfigError = (e) => ['server_key_invalid', 'server_not_configured', 'migration_missing', 'gemini_not_configured', 'database_error'].some((c) => String(e?.message || '').includes(c)) || ['gemini_key_invalid', 'gemini_quota'].includes(e?.reason) || [401, 403].includes(e?.status) || (e?.status === 404 && e?.message === 'api_error');
 
   const courses = useMemo(() => {
     if (!data) return [];
@@ -66,15 +81,20 @@ export default function Exercises() {
 
   const generate = async (c) => {
     setBusyKey(c.key);
-    try { await generateExercise({ courseTitle: c.title, track: c.track, level: c.level }, weekStart); toast.success(x.generatedToast); reload(); }
+    try { await generateExercise({ courseTitle: c.title, track: c.track, level: c.level }, weekStart, false, topics[c.key] || ''); toast.success(x.generatedToast); reload(); }
     catch (e) { toast.error(apiError(e)); } finally { setBusyKey(null); }
   };
   const generateAll = async () => {
     setBulk(true);
-    let failed = 0;
-    for (const c of missing) { try { await generateExercise({ courseTitle: c.title, track: c.track, level: c.level }, weekStart); } catch (e) { failed++; if (failed === 1) toast.error(apiError(e)); } }
-    setBulk(false);
-    if (failed < missing.length) toast.success(x.generatedToast);
+    let done = 0, failed = 0, firstErr = null;
+    for (const c of missing) {
+      setProgress(done + failed + 1 + '/' + missing.length);
+      try { await generateExercise({ courseTitle: c.title, track: c.track, level: c.level }, weekStart); done++; }
+      catch (e) { failed++; if (!firstErr) firstErr = e; if (isConfigError(e)) break; }
+    }
+    setBulk(false); setProgress('');
+    if (done) toast.success(done + ' ' + x.draftsCreated);
+    if (firstErr) toast.error(apiError(firstErr));
     reload();
   };
   const writeMyself = async (c) => {
@@ -107,12 +127,13 @@ export default function Exercises() {
             {[[0, x.thisWeek], [1, x.nextWeek]].map(([o, label]) => <button key={o} onClick={() => setOffset(o)} className={'rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ' + (offset === o ? 'bg-brand text-white shadow-sm' : 'text-slate-500 hover:text-ink')}>{label}</button>)}
           </div>
           <button onClick={generateAll} disabled={bulk || !missing.length} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm shadow-brand/30 transition-all hover:-translate-y-px hover:bg-indigo-600 hover:shadow-md disabled:translate-y-0 disabled:opacity-50 disabled:shadow-none">
-            {bulk ? <Loader size={16} className="animate-spin" /> : <Sparkles size={16} />}{bulk ? x.generating : x.generateAll}
+            {bulk ? <Loader size={16} className="animate-spin" /> : <Sparkles size={16} />}{bulk ? x.generating + ' ' + progress : x.generateAll}
           </button>
         </div>
       </div>
 
       <div className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-sm text-slate-700"><CalendarClock size={18} className="mt-0.5 shrink-0 text-brand" /><div><b>{x.autoTitle}.</b> {x.autoBody} <span className="text-slate-500">· {weekLabel}</span></div></div>
+      {statusErr && <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"><AlertTriangle size={18} className="mt-0.5 shrink-0" />{apiError(statusErr)}</div>}
       {status && !status.whatsapp && <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><Info size={18} className="mt-0.5 shrink-0" />{x.waMissing}</div>}
       {status && !status.gemini && <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><Info size={18} className="mt-0.5 shrink-0" />{x.geminiMissing}</div>}
 
@@ -151,6 +172,7 @@ export default function Exercises() {
                 )}
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
                   {!ex && <>
+                    <input value={topics[c.key] || ''} maxLength={300} onChange={(e) => setTopics((m) => ({ ...m, [c.key]: e.target.value }))} placeholder={x.topicPh} aria-label={x.topicLabel} className="mb-1 w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm outline-none transition-all placeholder:text-slate-400 focus:border-brand focus:bg-white focus:ring-4 focus:ring-brand/10" />
                     <button onClick={() => generate(c)} disabled={busyKey === c.key} className={smallBtn + ' bg-brand text-white hover:bg-indigo-600'}>{busyKey === c.key ? <Loader size={13} className="animate-spin" /> : <Sparkles size={13} />}{x.generate}</button>
                     <button onClick={() => writeMyself(c)} disabled={busyKey === c.key} className={smallBtn + ' border border-line bg-white hover:bg-slate-50'}><Pencil size={13} />{x.write}</button>
                   </>}

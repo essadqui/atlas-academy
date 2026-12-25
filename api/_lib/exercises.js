@@ -35,7 +35,7 @@ async function findExercise(db, c, weekStart) {
 }
 
 /** Creates (or, with overwrite, refreshes) the AI draft for one course and week */
-export async function generateForCourse(db, course, weekStart, { overwrite = false } = {}) {
+export async function generateForCourse(db, course, weekStart, { overwrite = false, topic = '' } = {}) {
   const existing = await findExercise(db, course, weekStart);
   if (existing && existing.status !== 'draft') throw new HttpError(409, 'exists');
   if (existing && !overwrite) return { exercise: existing, created: false };
@@ -44,7 +44,8 @@ export async function generateForCourse(db, course, weekStart, { overwrite = fal
     .order('week_start', { ascending: false }).limit(3);
   const content = await generateExerciseContent({
     track: course.track, level: course.level, courseTitle: course.courseTitle, weekStart,
-    previousTitles: (prev.data || []).map((x) => x.title)
+    previousTitles: (prev.data || []).map((x) => x.title),
+    topic: String(topic || '').replace(/\s+/g, ' ').trim().slice(0, 300)
   });
   const row = { title: content.title, body: content.body, answer_key: content.answerKey, generated_by: 'ai' };
 

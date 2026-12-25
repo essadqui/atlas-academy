@@ -1,11 +1,16 @@
 export class HttpError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code; }
+  constructor(status, code, extra = {}) { super(code); this.status = status; this.code = code; this.extra = extra; }
 }
 
 export function parseBody(req) {
   let b = req.body;
   if (typeof b === 'string') { try { b = JSON.parse(b); } catch { b = null; } }
   return b && typeof b === 'object' ? b : {};
+}
+
+/** True for errors returned by Supabase/PostgREST (they carry code, details and hint) */
+export function isDbError(e) {
+  return Boolean(e && typeof e === 'object' && (e.name === 'PostgrestError' || ('details' in e && 'hint' in e)));
 }
 
 /** Wraps a handler: no-store caching, JSON errors, never leaks stack traces */
@@ -15,7 +20,12 @@ export function wrap(handler) {
     try {
       await handler(req, res);
     } catch (e) {
-      if (e instanceof HttpError) return res.status(e.status).json({ error: e.code });
+      if (e instanceof HttpError) return res.status(e.status).json({ error: e.code, ...e.extra });
+      if (isDbError(e)) {
+        console.error('database error', e.code, e.message);
+        const missing = e.code === '42P01' || e.code === 'PGRST205' || e.code === '42883' || e.code === 'PGRST202';
+        return res.status(500).json({ error: missing ? 'migration_missing' : 'database_error' });
+      }
       console.error(e?.stack || e);
       return res.status(500).json({ error: 'internal_error' });
     }

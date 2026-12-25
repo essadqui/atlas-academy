@@ -175,9 +175,9 @@ async function callExercisesApi(action, payload = {}) {
     body: JSON.stringify({ action, ...payload })
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status, reason: json.reason });
   return json;
 }
 export const exercisesStatus = () => callExercisesApi('status');
-export const generateExercise = (course, weekStart, overwrite = false) => callExercisesApi('generate', { course, weekStart, overwrite });
+export const generateExercise = (course, weekStart, overwrite = false, topic = '') => callExercisesApi('generate', { course, weekStart, overwrite, topic });
 export const sendExercise = (exerciseId) => callExercisesApi('send', { exerciseId });

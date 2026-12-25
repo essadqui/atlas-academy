@@ -235,9 +235,10 @@ export const exercisesPageData = async (weekStart) => {
     deliveries: deliveries.filter((d) => ex.some((e) => e.id === d.exercise_id)).map((d) => ({ ...d }))
   };
 };
-export const generateExercise = async (course, weekStart, overwrite = false) => {
+export const generateExercise = async (course, weekStart, overwrite = false, topic = '') => {
   await wait();
   const c = demoContent(course);
+  if (topic) c.title = course.courseTitle + ' – ' + topic;
   const existing = exercises.find((e) => e.week_start === weekStart && e.course_title === course.courseTitle && e.track === course.track && (e.level || null) === (course.level || null));
   if (existing && existing.status !== 'draft') throw new Error('exists');
   if (existing) { if (overwrite) Object.assign(existing, { title: c.title + ' (v2)', body: c.body, answer_key: c.answer_key, generated_by: 'ai' }); emit(); return { exercise: { ...existing } }; }

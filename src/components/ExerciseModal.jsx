@@ -19,6 +19,7 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
   const [key, setKey] = useState(exercise.answer_key);
   const [tab, setTab] = useState('edit');
   const [busy, setBusy] = useState('');
+  const [topic, setTopic] = useState('');
   const [manual, setManual] = useState(null);       // null = closed, [] = loading, rows = deliveries
   const locked = exercise.status === 'sent';
   const draft = exercise.status === 'draft';
@@ -36,7 +37,7 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
   });
   const unapprove = () => run('unapprove', async () => { await updateExercise(exercise.id, { status: 'draft', approved_by: null, approved_at: null }); toast.success(x.unapprovedToast); onChanged(); });
   const regenerate = () => run('regen', async () => {
-    const { exercise: e } = await generateExercise({ courseTitle: course.title, track: course.track, level: course.level }, weekStart, true);
+    const { exercise: e } = await generateExercise({ courseTitle: course.title, track: course.track, level: course.level }, weekStart, true, topic);
     setTitle(e.title); setBody(e.body); setKey(e.answer_key); toast.success(x.generatedToast); onChanged();
   });
   const remove = () => run('delete', async () => { await deleteExercise(exercise.id); toast.success(x.deleted); onClose(); onChanged(); });
@@ -71,6 +72,15 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
 
           {tab === 'edit' ? (
             <div className="space-y-4">
+              {draft && (
+                <div className="rounded-xl border border-line bg-canvas p-3">
+                  <span className="mb-1 block text-xs font-medium text-slate-500">{x.topicLabel}</span>
+                  <div className="flex flex-wrap gap-2">
+                    <input value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} placeholder={x.topicPh} className={field + ' min-w-[12rem] flex-1'} />
+                    <button onClick={regenerate} disabled={!!busy} className={btn + ' border border-line bg-white hover:bg-slate-50'}>{spinner('regen', Sparkles)}{x.regenerate}</button>
+                  </div>
+                </div>
+              )}
               <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">{x.fieldTitle}</span><input value={title} onChange={(e) => setTitle(e.target.value)} disabled={locked} className={field} /></label>
               <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">{x.fieldBody}</span><textarea value={body} onChange={(e) => setBody(e.target.value)} disabled={locked} rows={13} dir="ltr" className={field + ' resize-y leading-6'}></textarea></label>
               <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">{x.fieldKey} <span className="font-normal text-slate-400">· {x.keyHint}</span></span><textarea value={key} onChange={(e) => setKey(e.target.value)} disabled={locked} rows={4} dir="ltr" className={field + ' resize-y bg-canvas'}></textarea></label>
@@ -117,7 +127,6 @@ export default function ExerciseModal({ exercise, course, weekStart, onClose, on
             <button onClick={unapprove} disabled={!!busy} className={btn + ' border border-line bg-white hover:bg-slate-50'}>{spinner('unapprove', RotateCcw)}{x.unapprove}</button>
             <button onClick={() => onSend(exercise)} disabled={!!busy} className={btn + ' bg-emerald-600 text-white hover:bg-emerald-700'}><Send size={15} />{x.sendNow}</button>
           </>}
-          {draft && <button onClick={regenerate} disabled={!!busy} className={btn + ' border border-line bg-white hover:bg-slate-50'}>{spinner('regen', Sparkles)}{x.regenerate}</button>}
           {draft && <button onClick={remove} disabled={!!busy} className={btn + ' ms-auto text-rose-600 hover:bg-rose-50'}>{spinner('delete', Trash2)}{x.deleteDraft}</button>}
         </div>
       </div>
