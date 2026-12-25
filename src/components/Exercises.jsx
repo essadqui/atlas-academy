@@ -47,7 +47,8 @@ export default function Exercises() {
     if (m.includes('generation_failed')) return x.errGemini;
     if (m.includes('exists')) return x.errExists;
     if (st === 404 && m === 'api_error') return x.errNoApi;
-    if (st === 401 || st === 403) return x.errSession;
+    if (st === 403) return x.errNotStaff;
+    if (st === 401) return x.errSession;
     return t.msg.genericError;
   };
   const isConfigError = (e) => ['server_key_invalid', 'server_not_configured', 'migration_missing', 'gemini_not_configured', 'database_error'].some((c) => String(e?.message || '').includes(c)) || ['gemini_key_invalid', 'gemini_quota'].includes(e?.reason) || [401, 403].includes(e?.status) || (e?.status === 404 && e?.message === 'api_error');

@@ -6,11 +6,27 @@ export async function requireStaff(req, db) {
   const header = String(req.headers.authorization || '');
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) throw new HttpError(401, 'unauthorized');
-  const { data, error } = await db.auth.getUser(token);
-  if (error || !data?.user) throw new HttpError(401, 'unauthorized');
-  const { data: row } = await db.from('staff').select('role').eq('user_id', data.user.id).maybeSingle();
+
+  // 1) Who is calling? Ask Supabase Auth with the PUBLIC key, so this step never depends on the service key.
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const anon = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  let user = null;
+  try {
+    const r = await fetch(url + '/auth/v1/user', { headers: { apikey: anon, Authorization: 'Bearer ' + token } });
+    if (r.ok) user = await r.json();
+  } catch { /* handled below */ }
+  if (!user?.id) throw new HttpError(401, 'unauthorized');
+
+  // 2) Is that user in public.staff? This step needs the service key.
+  const { data: row, error } = await db.from('staff').select('role').eq('user_id', user.id).maybeSingle();
+  if (error) {
+    const msg = String(error.message || '');
+    if (/invalid api key|jwt|apikey|unauthorized|not authorized/i.test(msg) || error.code === 'PGRST301') throw new HttpError(500, 'server_key_invalid');
+    if (error.code === '42P01' || error.code === 'PGRST205') throw new HttpError(500, 'migration_missing');
+    throw new HttpError(500, 'database_error');
+  }
   if (!row) throw new HttpError(403, 'forbidden');
-  return { user: data.user, role: row.role };
+  return { user, role: row.role };
 }
 
 /** Cron endpoints: Vercel sends "Authorization: Bearer $CRON_SECRET" automatically */
