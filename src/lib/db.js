@@ -175,7 +175,7 @@ async function callExercisesApi(action, payload = {}) {
     body: JSON.stringify({ action, ...payload })
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status, reason: json.reason });
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status, reason: json.reason, detail: json.detail });
   return json;
 }
 export const exercisesStatus = () => callExercisesApi('status');

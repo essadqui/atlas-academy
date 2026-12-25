@@ -19,5 +19,5 @@ export async function assertDatabase(db) {
   const msg = String(error.message || '');
   if (error.code === '42P01' || error.code === 'PGRST205' || /schema cache|does not exist/i.test(msg)) throw new HttpError(500, 'migration_missing');
   if (/invalid api key|jwt|apikey|unauthorized|not authorized/i.test(msg) || error.code === 'PGRST301' || error.status === 401) throw new HttpError(500, 'server_key_invalid');
-  throw new HttpError(500, 'database_error');
+  throw new HttpError(500, 'database_error', { detail: [error.code, msg].filter(Boolean).join(': ').slice(0, 220) });
 }

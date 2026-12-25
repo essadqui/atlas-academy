@@ -1,6 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { HttpError } from './http.js';
 
+/** Short, non-secret description of a PostgREST error (code + message) */
+export function dbDetail(e) { return [e?.code, e?.message].filter(Boolean).join(': ').slice(0, 220); }
+
 /** Staff endpoints: the caller sends the Supabase access token; it must belong to a row in public.staff */
 export async function requireStaff(req, db) {
   const header = String(req.headers.authorization || '');
@@ -23,7 +26,7 @@ export async function requireStaff(req, db) {
     const msg = String(error.message || '');
     if (/invalid api key|jwt|apikey|unauthorized|not authorized/i.test(msg) || error.code === 'PGRST301') throw new HttpError(500, 'server_key_invalid');
     if (error.code === '42P01' || error.code === 'PGRST205') throw new HttpError(500, 'migration_missing');
-    throw new HttpError(500, 'database_error');
+    throw new HttpError(500, 'database_error', { detail: dbDetail(error) });
   }
   if (!row) throw new HttpError(403, 'forbidden');
   return { user, role: row.role };
