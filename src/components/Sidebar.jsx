@@ -1,4 +1,5 @@
-import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, CreditCard, Users, BarChart3, Settings, Languages, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, CreditCard, Users, BarChart3, Settings, X, LogOut } from 'lucide-react';
+import CenterLogo from './CenterLogo';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
@@ -22,7 +23,7 @@ export default function Sidebar({ open, onClose, path, go }) {
         className={'fixed inset-y-0 start-0 z-40 flex w-64 flex-col border-e border-line bg-white transition-transform duration-300 lg:translate-x-0 lg:rtl:translate-x-0 ' + (open ? 'translate-x-0 rtl:translate-x-0' : '-translate-x-full rtl:translate-x-full')}
       >
         <div className="flex h-16 items-center gap-3 border-b border-line px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white shadow-sm shadow-brand/30"><Languages size={18} /></div>
+          <CenterLogo />
           <div className="leading-tight">
             <div className="text-sm font-semibold">{center.name}</div>
             <div className="text-xs text-slate-500">{center.city}</div>

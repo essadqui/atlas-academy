@@ -65,7 +65,7 @@ create trigger teachers_delete_guard before delete on public.teachers
 -- ------------------------------ center settings ------------------------------
 create table if not exists public.center_settings (
   id         smallint primary key default 1 check (id = 1),
-  name       text not null default 'Atlas Academy' check (char_length(name) between 2 and 80),
+  name       text not null default 'Maamoura Language Centre' check (char_length(name) between 2 and 80),
   city       text not null default 'Marrakech campus' check (char_length(city) <= 80),
   phone      text check (char_length(phone) <= 30),
   email      text check (char_length(email) <= 120),

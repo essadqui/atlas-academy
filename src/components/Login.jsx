@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CenterLogo from './CenterLogo';
 import { Mail, Lock, Eye, EyeOff, Languages, AlertTriangle, ArrowRight, Loader, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
@@ -43,7 +44,7 @@ export default function Login({ go }) {
         <div className="absolute -end-24 -top-24 h-80 w-80 rounded-full bg-white/10 blur-3xl"></div>
         <div className="absolute -bottom-32 -start-16 h-96 w-96 rounded-full bg-violet-400/20 blur-3xl"></div>
         <div className="relative flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/30"><Languages size={20} /></div>
+          <CenterLogo size="h-10 w-10" icon={20} rounded="rounded-xl" fallback="bg-white/15 ring-1 ring-white/30" />
           <span className="text-lg font-semibold">{center.name}</span>
         </div>
         <div className="relative max-w-md">
@@ -62,7 +63,7 @@ export default function Login({ go }) {
       <main className="flex flex-col bg-canvas">
         <div className="flex items-center justify-between px-6 py-5 sm:px-10">
           <div className="flex items-center gap-2 lg:invisible">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-white"><Languages size={16} /></div>
+            <CenterLogo size="h-8 w-8" icon={16} fallback="bg-brand text-white" />
             <span className="text-sm font-semibold">{center.name}</span>
           </div>
           <LangSwitch lang={lang} setLang={setLang} />

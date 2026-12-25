@@ -417,7 +417,7 @@ create trigger teachers_delete_guard before delete on public.teachers
 -- ------------------------------ center settings ------------------------------
 create table if not exists public.center_settings (
   id         smallint primary key default 1 check (id = 1),
-  name       text not null default 'Atlas Academy' check (char_length(name) between 2 and 80),
+  name       text not null default 'Maamoura Language Centre' check (char_length(name) between 2 and 80),
   city       text not null default 'Marrakech campus' check (char_length(city) <= 80),
   phone      text check (char_length(phone) <= 30),
   email      text check (char_length(email) <= 120),
@@ -799,3 +799,18 @@ revoke all on function public.list_staff() from public;
 revoke all on function public.add_staff(text, text, uuid) from public;
 grant execute on function public.list_staff() to authenticated;
 grant execute on function public.add_staff(text, text, uuid) to authenticated;
+
+-- ====== Migration 006 (centre logo) ======
+alter table public.center_settings drop constraint if exists center_logo_ok;
+alter table public.center_settings add constraint center_logo_ok
+  check (logo is null or (logo like 'data:image/png;base64,%' or logo like 'data:image/webp;base64,%' or logo like 'data:image/jpeg;base64,%') and char_length(logo) <= 200000);
+
+-- name + city + logo, readable by anyone (login page, public placement test)
+drop function if exists public.get_center_profile();
+create or replace function public.get_center_profile()
+returns table (name text, city text, logo text)
+language sql stable security definer set search_path = public as $$
+  select c.name, c.city, c.logo from public.center_settings c where c.id = 1;
+$$;
+revoke all on function public.get_center_profile() from public;
+grant execute on function public.get_center_profile() to anon, authenticated;

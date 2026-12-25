@@ -199,9 +199,9 @@ export const deleteTeacher = async (id) => {
 };
 
 /* ------------------------------ settings ------------------------------ */
-let center = { name: 'Atlas Academy', city: 'Marrakech campus', phone: '+212 5 24 00 00 00', email: 'contact@atlas-academy.ma', address: 'Guéliz, Marrakech' };
-let staffList = [{ user_id: 'demo-user', email: 'demo@atlas-academy.ma', role: 'admin', created_at: iso(30) }];
-export const getCenterProfile = async () => ({ name: center.name, city: center.city });
+let center = { name: 'Maamoura Language Centre', city: 'Kenitra', phone: '+212 5 24 00 00 00', email: 'contact@maamoura.ma', address: 'Guéliz, Marrakech' };
+let staffList = [{ user_id: 'demo-user', email: 'demo@maamoura.ma', role: 'admin', created_at: iso(30) }];
+export const getCenterProfile = async () => ({ name: center.name, city: center.city, logo: center.logo || null });
 export const getCenterSettings = async () => { await wait(); return { ...center }; };
 export const saveCenterSettings = async (patch) => { await wait(); center = { ...center, ...patch }; emit(); return center; };
 export const listStaff = async () => { await wait(); return staffList.map((s) => ({ ...s })); };

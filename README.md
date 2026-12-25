@@ -1,4 +1,4 @@
-# Atlas Academy – Full-stack SaaS (React + Supabase + Gemini on Vercel)
+# Maamoura Language Centre – Full-stack SaaS (React + Supabase + Gemini on Vercel)
 
 | Layer | Tech |
 |---|---|
@@ -136,3 +136,8 @@ Run `supabase/migration-005-teacher-access.sql` once (after 003 and 004).
    (name must match the Teachers page). No payments, reports, settings or other teachers' classes.
 
 The bell in the top bar shows how many student answers are waiting for a grade (teachers: their own courses; office staff: all).
+
+## Centre logo (migration 006)
+
+Run `supabase/migration-006-center-logo.sql` once. Then **Settings → Centre profile → Upload logo** (admins only).
+The logo is resized to 256 px and shown in the menu, the login page, the public level test and as the browser-tab icon.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Building2, ShieldCheck, KeyRound, Languages, Loader, Check, Trash2, UserPlus, AlertTriangle, RefreshCw, LogOut } from 'lucide-react';
+import { ImagePlus, Building2, ShieldCheck, KeyRound, Languages, Loader, Check, Trash2, UserPlus, AlertTriangle, RefreshCw, LogOut } from 'lucide-react';
 import { Card, Skeleton, Select } from './ui';
 import LangSwitch from './LangSwitch';
 import { useLive } from '../lib/useLive';
@@ -8,6 +8,8 @@ import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
 import { useToast } from '../lib/toast';
 import { useLang } from '../lib/lang';
+import { prepareLogo } from '../lib/logo';
+import CenterLogo from './CenterLogo';
 
 const inputCls = 'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:bg-slate-50 disabled:text-slate-500';
 const SETTINGS_TABLES = ['center_settings'];
@@ -35,6 +37,16 @@ function Profile({ admin }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (data) setF({ name: data.name || '', city: data.city || '', phone: data.phone || '', email: data.email || '', address: data.address || '' }); }, [data]);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
+  const [logoBusy, setLogoBusy] = useState(false);
+  const changeLogo = async (file, remove = false) => {
+    setLogoBusy(true);
+    try {
+      const logo = remove ? null : await prepareLogo(file);
+      await saveCenterSettings({ logo });
+      toast.success(remove ? s.logoRemoved : s.logoSaved);
+      center.refresh(); reload();
+    } catch (er) { toast.error(er?.message === 'bad_file' ? s.logoBad : er?.message === 'too_big' ? s.logoBig : t.msg.genericError); } finally { setLogoBusy(false); }
+  };
 
   const save = async (e) => {
     e.preventDefault();
@@ -53,6 +65,22 @@ function Profile({ admin }) {
   if (!f) return null;
   return (
     <form onSubmit={save} className="space-y-4">
+      <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-canvas p-4">
+        <CenterLogo size="h-16 w-16" icon={28} rounded="rounded-xl" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold">{s.logo}</div>
+          <p className="mt-0.5 text-xs text-slate-500">{s.logoHelp}</p>
+        </div>
+        {admin && (
+          <div className="flex items-center gap-2">
+            <label className={'inline-flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-50 ' + (logoBusy ? 'pointer-events-none opacity-60' : '')}>
+              {logoBusy ? <Loader size={15} className="animate-spin" /> : <ImagePlus size={15} />}{center.logo ? s.logoChange : s.logoUpload}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => { const f0 = e.target.files?.[0]; e.target.value = ''; if (f0) changeLogo(f0); }} />
+            </label>
+            {center.logo && <button type="button" onClick={() => changeLogo(null, true)} disabled={logoBusy} className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600" title={s.logoRemove} aria-label={s.logoRemove}><Trash2 size={15} /></button>}
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">{s.name}</span><input value={f.name} onChange={(e) => set('name', e.target.value)} disabled={!admin} className={inputCls} /></label>
         <label className="block"><span className="mb-1 block text-xs font-medium text-slate-500">{s.city}</span><input value={f.city} onChange={(e) => set('city', e.target.value)} disabled={!admin} className={inputCls} /></label>

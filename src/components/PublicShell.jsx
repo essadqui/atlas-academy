@@ -1,4 +1,5 @@
-import { Languages, LogIn } from 'lucide-react';
+import { LogIn } from 'lucide-react';
+import CenterLogo from './CenterLogo';
 import { useLang } from '../lib/lang';
 import LangSwitch from './LangSwitch';
 import { useCenter } from '../lib/center';
@@ -10,7 +11,7 @@ export default function PublicShell({ go, children, hideNote = false }) {
   return (
     <div className="min-h-screen font-sans">
       <header className="sticky top-0 z-20 flex h-16 print:hidden items-center gap-3 border-b border-line bg-white/80 px-4 backdrop-blur sm:px-8">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand text-white shadow-sm shadow-brand/30"><Languages size={18} /></div>
+        <CenterLogo />
         <div className="leading-tight">
           <div className="text-sm font-semibold">{center.name}</div>
           <div className="text-xs text-slate-500">{center.city}</div>
