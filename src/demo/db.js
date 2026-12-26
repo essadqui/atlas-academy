@@ -1,4 +1,5 @@
 /* In-memory stand-in for src/lib/db.js (used only by the demo build). */
+import { BANK, WPROMPT_DEMO, shuffle } from './placementBank';
 const D = 864e5;
 const iso = (ago) => new Date(Date.now() - ago * D).toISOString();
 const ymd = (ahead) => new Date(Date.now() + ahead * D).toISOString().slice(0, 10);
@@ -152,7 +153,43 @@ export const listOpenSessions = async (track) => {
   await wait();
   return sessions.filter((s) => s.track === track && s.enrolled < s.cap).map((s) => ({ id: s.id, title: s.title, track: s.track, level: s.level, day: s.day, start_min: s.start, dur_min: s.dur, seats_left: s.cap - s.enrolled, price_mad: s.price }));
 };
-export const savePlacementResult = async () => uid();
+
+/* demo placement test: small local bank, same shapes as the real server functions */
+const demoTests = new Map();
+const demoQ = (t) => {
+  const code = t.code;
+  if (t.step < 6) {
+    const want = t.step % 2 === 0 ? 'g' : 'v';
+    const pool = BANK[code].map((q, i) => ({ q, i })).filter((o) => !t.used.includes(o.i) && o.q[1] === want).sort((a, b) => Math.abs(a.q[0] - t.level) - Math.abs(b.q[0] - t.level));
+    const { q, i } = pool[0]; t.used.push(i); t.cur = { id: i, lvl: q[0], kind: q[1], correct: q[4] };
+    return { id: i, kind: q[1], prompt: q[2], passage: null, position: t.step, total: 8, options: shuffle(q[3].map((x, k) => ({ i: k, t: x }))) };
+  }
+  const pr = WPROMPT_DEMO[code]; const rq = pr.qs[t.step - 6];
+  t.cur = { id: 100 + t.step, lvl: pr.level, kind: 'r', correct: rq[2] };
+  return { id: 100 + t.step, kind: 'r', prompt: rq[0], passage: pr.text, position: t.step, total: 8, options: rq[1].map((x, k) => ({ i: k, t: x })) };
+};
+export const placementStart = async (language) => {
+  await wait();
+  const id = uid(); const t = { code: language, level: 1, step: 0, used: [], answers: [] }; demoTests.set(id, t);
+  return { session: id, question: demoQ(t) };
+};
+export const placementAnswer = async (sessionId, questionId, choice) => {
+  await wait();
+  const t = demoTests.get(sessionId); if (!t || t.cur.id !== questionId) throw new Error('wrong_question');
+  const ok = choice === t.cur.correct;
+  t.answers.push({ lvl: t.cur.lvl, kind: t.cur.kind, ok }); t.level = Math.max(0, Math.min(4, t.level + (ok ? 1 : -1))); t.step++;
+  if (t.step >= 8) return { done: true };
+  return { done: false, question: demoQ(t) };
+};
+export const finishPlacement = async ({ sessionId, text }) => {
+  await wait();
+  const t = demoTests.get(sessionId); if (!t) throw new Error('session_not_found');
+  const pct = (k) => { const a = t.answers.filter((x) => (k ? x.kind === k : true)); const tot = a.reduce((s, x) => s + x.lvl + 1, 0); return tot ? Math.round(a.filter((x) => x.ok).reduce((s, x) => s + x.lvl + 1, 0) / tot * 100) : 0; };
+  const mc = Math.max(0, ...t.answers.filter((x) => x.ok).map((x) => x.lvl));
+  const words = String(text || '').trim() ? String(text).trim().split(/\s+/).length : 0;
+  const est = Math.max(0, Math.min(4, Math.round((t.level + mc) / 2) - (words < 6 ? 1 : 0)));
+  return { resultId: uid(), cefrLevel: ['A1', 'A2', 'B1', 'B2', 'C1'][est], levelIndex: est, confidence: 70, grammar: pct('g'), vocabulary: pct('v'), reading: pct('r'), writing: Math.min(100, Math.round(words / 35 * 100)), mcq: pct(null), feedback: null, ai: false };
+};
 export const enrollStudent = async (e) => {
   await wait();
   if (!/^\+?[0-9 ()-]{8,20}$/.test(e.phone)) throw new Error('invalid_phone');

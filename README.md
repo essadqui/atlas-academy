@@ -4,7 +4,7 @@
 |---|---|
 | UI | React 18, Vite, Tailwind CSS 3, Lucide icons, FR / AR (RTL) / EN |
 | Database + Auth + Realtime | Supabase (PostgreSQL with Row Level Security) |
-| AI grading | `api/grade-placement.js` – Vercel Serverless Function → Google Gemini `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`) |
+| AI grading | `api/placement-finish.js` – Vercel Serverless Function → Google Gemini `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`) |
 | Hosting | Vercel |
 
 ## Access model
@@ -53,7 +53,7 @@ To run the real AI endpoint locally too:
 npm i -g vercel
 vercel link
 vercel env pull .env.local
-vercel dev                    :: UI + /api/grade-placement
+vercel dev                    :: UI + /api/placement-finish
 ```
 
 ## 3. Deploy to Vercel
@@ -83,7 +83,7 @@ After the first deploy, add your production URL in **Supabase → Authentication
 ## Project structure
 
 ```
-api/grade-placement.js        Gemini grader (server-side, strict JSON schema)
+api/placement-finish.js        Placement test: server-side scoring + Gemini grading of the writing
 supabase/schema.sql           tables, RLS, RPC functions, realtime
 supabase/seed.sql             optional demo data
 src/lib/                      supabase client, auth, db layer, realtime hook, metrics, toasts, i18n context, router
@@ -169,3 +169,13 @@ Run `supabase/migration-009-lessons-exams.sql` once (after 007 and 008), then up
 Run `supabase/migration-010-online-classes.sql` once, then upload `src`, `api`, `supabase`.
 
 In **Timetable → Add new session** choose *Online*: no room is needed (online classes never clash with room bookings; a teacher still cannot be in two classes at once), you keep the seat limit, and you can paste the Zoom / Google Meet / Teams link (must start with `https://`). Click the class to open the link or **Copy WhatsApp message** (title, day and time, link) and send it to the students yourself. The Classes page and the timetable show an *Online* badge, and the room filter has an *Online* option.
+
+## Real placement test (migration 011)
+
+Run `supabase/migration-011-placement-test.sql` once (after 010; it can be pasted whole, it is safe to run again), then upload `src`, `api`, `supabase`, `vercel.json`. `api/grade-placement.js` is replaced by `api/placement-finish.js` (delete the old file on GitHub).
+
+- **160 questions** (English, French, German, Spanish): grammar, vocabulary and reading texts from A1 to C1. Each test draws 10 adaptive grammar/vocabulary questions (they get harder or easier with the answers) + one reading text with 2 questions, then a short writing task. About 15 minutes.
+- **Answers stay on the server.** The correct answers live only in the database. The browser receives the question and the options, never the answer, and each answer is scored by the database. A student cannot read the answers in the page code, replay a question or fake a result (the old browser-side save function is closed).
+- **Writing** is graded by Gemini together with the verified score. The AI can move the level by at most 2 steps from what the questions show. If Gemini is unavailable the level comes from the questions alone and the result is marked as an automatic estimate.
+- **Result sheet:** *Print / save as PDF* and *Send result on WhatsApp* (opens a WhatsApp chat with the student's number and a ready message with the level, scores and the recommended classes). The recommended classes (open groups of the right language and level, with seats left and price) are shown on the result and enrol in one click.
+- To add or fix questions, edit rows in `placement_questions` (Supabase > Table editor is blocked for the public; use the SQL Editor).

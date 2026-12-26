@@ -8,3 +8,11 @@ body { background: #F8FAFC; color: #0F172A; -webkit-font-smoothing: antialiased;
 .bar { transition: height .5s cubic-bezier(.2,.8,.2,1), opacity .2s, transform .2s; }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
 .pop { animation: pop .18s ease-out; }
+
+/* printable placement result sheet (Print / Save as PDF) */
+.print-only { display: none; }
+@media print {
+  body * { visibility: hidden !important; }
+  .print-only, .print-only * { visibility: visible !important; }
+  .print-only { display: block !important; position: fixed; inset: 0; background: #fff; color: #0f172a; padding: 32px; z-index: 99999; }
+}

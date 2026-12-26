@@ -1,18 +1,20 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, User, Phone, ListChecks, Pencil, Timer, ArrowRight, X, Loader, Check, Brain, RotateCcw, CalendarDays, Clock, Users, Layers, AlertTriangle } from 'lucide-react';
+import { Sparkles, User, Phone, ListChecks, Pencil, Timer, ArrowRight, X, Loader, Check, Brain, RotateCcw, CalendarDays, Clock, Users, Layers, AlertTriangle, BookOpen, Printer, MessageCircle } from 'lucide-react';
 import { Card } from './ui';
-import { CEFR, LANGS, WPROMPT, TOTAL, pickQ, evaluate, mcqSummary } from '../placementData';
+import { CEFR, LANGS, WPROMPT } from '../placementData';
 import { dayName, fmtTime } from '../timetableData';
 import { useLang } from '../lib/lang';
 import { useToast } from '../lib/toast';
 import { isConfigured } from '../lib/supabase';
-import { gradePlacement } from '../lib/api';
-import { listOpenSessions, savePlacementResult, enrollStudent, errKind } from '../lib/db';
+import { useCenter } from '../lib/center';
+import { listOpenSessions, enrollStudent, errKind, placementStart, placementAnswer, finishPlacement } from '../lib/db';
 
 const FACT_ICONS = [ListChecks, Pencil, Timer];
 const PHONE = /^\+?[0-9 ()-]{8,20}$/;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const words = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+/** wa.me needs the number with country code and digits only (Moroccan local numbers start with 0) */
+const waNumber = (raw) => { let d = String(raw).replace(/[^0-9+]/g, ''); if (d.startsWith('+')) return d.slice(1); if (d.startsWith('00')) return d.slice(2); if (d.startsWith('0') && d.length === 10) return '212' + d.slice(1); return d; };
 const slotKey = (g) => (g.day === 5 ? 'weekend' : g.start_min < 720 ? 'morning' : g.start_min < 1020 ? 'afternoon' : 'evening');
 
 /** shown only when Supabase is not configured (local demo) */
@@ -46,67 +48,82 @@ function Bar({ label, value, on, tone }) {
 export default function PlacementTest({ staff = false, goDashboard }) {
   const { t, lang: ui, num } = useLang();
   const toast = useToast();
+  const center = useCenter();
   const p = t.pt;
   const [stage, setStage] = useState('intro');
   const [code, setCode] = useState('en');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [L, setL] = useState(1);
-  const [used, setUsed] = useState([]);
-  const [asked, setAsked] = useState([]);
-  const [cur, setCur] = useState(null);
+  const [sid, setSid] = useState(null);          // server-side test session
+  const [cur, setCur] = useState(null);          // current question from the server, or { writing: true }
+  const [pos, setPos] = useState(0);
+  const [total, setTotal] = useState(12);
   const [sel, setSel] = useState(null);
   const [text, setText] = useState('');
-  const [left, setLeft] = useState(600);
+  const [left, setLeft] = useState(900);
   const [tick, setTick] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [on, setOn] = useState(false);
   const [res, setRes] = useState(null);
   const [groups, setGroups] = useState(null);      // null = still loading
   const [resultId, setResultId] = useState(null);
   const [busy, setBusy] = useState(null);
   const [done, setDone] = useState(null);
+  const [err, setErr] = useState(null);
+  const [starting, setStarting] = useState(false);
   const valid = name.trim().length >= 2 && PHONE.test(phone.trim());
   const lang = LANGS.find((l) => l.c === code);
 
-  /* ---------- timers ---------- */
+  const explain = (e) => {
+    const m = String(e?.message || '') + ' ' + String(e?.code || '');
+    if (/busy/.test(m)) return p.errBusy;
+    if (/expired|session_closed/.test(m)) return p.errExpired;
+    if (/migration_missing|does not exist|schema cache|PGRST202|42883|42P01/.test(m)) return p.errMigration;
+    if (/server_not_configured|server_key_invalid/.test(m)) return p.errServer;
+    return p.errGeneric;
+  };
+
+  /* ---------- timer (covers the questions and the writing) ---------- */
   useEffect(() => {
     if (stage !== 'quiz') return undefined;
     const id = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(id);
   }, [stage]);
-  useEffect(() => { if (stage === 'quiz' && left === 0) setStage('analyzing'); }, [left, stage]);
+  useEffect(() => {
+    if (stage === 'quiz' && left === 0) {
+      if (cur?.writing) setStage('analyzing');
+      else { setErr(p.errTime); setStage('intro'); }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, stage]);
 
-  /* ---------- AI grading (server-side Gemini) with automatic fallback ---------- */
+  /* ---------- finish: the SERVER scores the answers, grades the writing (Gemini) and stores the result ---------- */
   useEffect(() => {
     if (stage !== 'analyzing') return undefined;
     let alive = true;
     setTick(0);
     const timer = setInterval(() => setTick((x) => x + 1), 700);
     (async () => {
-      const local = evaluate(asked, L, text);
-      let out = { g: local.g, v: local.v, w: local.w, est: local.est, conf: 84 + local.est * 2, feedback: null, ai: false, fallback: false };
       const minWait = sleep(2300);
-      if (words(text) >= 3) {
-        const m = mcqSummary(asked, L);
-        try {
-          const r = await gradePlacement({ targetLanguage: lang.en, prompt: WPROMPT[code], studentResponse: text, mcqScore: m.score, mcqBreakdown: { grammar: m.grammar, vocabulary: m.vocabulary, ability: m.ability }, uiLanguage: ui });
-          const est = CEFR.indexOf(r.cefrLevel);
-          if (est < 0) throw new Error('bad_level');
-          out = { g: r.grammarScore, v: r.vocabularyScore, w: r.writingScore, est, conf: r.confidence, feedback: r.feedbackNote, ai: true, fallback: false };
-        } catch {
-          out.fallback = true;
-        }
+      try {
+        const r = await finishPlacement({ sessionId: sid, name: name.trim(), phone: phone.trim(), text, uiLanguage: ui });
+        await minWait;
+        if (!alive) return;
+        setResultId(r.resultId);
+        setRes({ est: r.levelIndex, g: r.grammar, v: r.vocabulary, rd: r.reading, w: r.writing, conf: r.confidence, feedback: r.feedback, ai: r.ai, fallback: words(text) >= 3 && !r.ai });
+        setStage('results');
+      } catch (e) {
+        await minWait;
+        if (!alive) return;
+        setErr(explain(e));
+        setStage('retry');
       }
-      await minWait;
-      if (!alive) return;
-      setRes(out);
-      setStage('results');
     })();
     return () => { alive = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage]);
+  }, [stage, attempt]);
 
-  /* ---------- results: animate bars, store the lead, load real open groups ---------- */
+  /* ---------- results: animate bars and load the real open groups ---------- */
   const rank = (rows, est) => [...rows]
     .sort((a, b) => {
       const da = a.level ? Math.abs(CEFR.indexOf(a.level) - est) : 2;
@@ -124,38 +141,32 @@ export default function PlacementTest({ staff = false, goDashboard }) {
     if (stage !== 'results' || !res) return undefined;
     const id = setTimeout(() => setOn(true), 80);
     setGroups(null);
-    setResultId(null);
-    if (!isConfigured) {
-      setGroups(demoGroups(res.est, lang.en));
-    } else {
-      const m = mcqSummary(asked, L);
-      savePlacementResult({ name: name.trim(), phone: phone.trim(), language: lang.en, cefr: CEFR[res.est], confidence: res.conf, grammar: res.g, vocabulary: res.v, writing: res.w, mcq: m.score, feedback: res.feedback, sample: text.slice(0, 2000), ai: res.ai })
-        .then(setResultId).catch(() => {});
-      loadGroups(res.est);
-    }
+    if (!isConfigured) setGroups(demoGroups(res.est, lang.en));
+    else loadGroups(res.est);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, res]);
 
   /* ---------- actions ---------- */
-  const start = () => {
-    const q = pickQ(code, 1, [], 0);
-    setL(1); setUsed([q.i]); setAsked([]); setText(''); setLeft(600); setSel(null); setDone(null); setRes(null); setCur(q); setStage('quiz');
+  const start = async () => {
+    if (starting) return;
+    setErr(null); setStarting(true);
+    try {
+      const r = await placementStart(code);
+      setSid(r.session); setCur(r.question); setTotal(r.question.total); setPos(0);
+      setText(''); setLeft(900); setSel(null); setDone(null); setRes(null); setResultId(null);
+      setStage('quiz');
+    } catch (e) { setErr(explain(e)); } finally { setStarting(false); }
   };
 
-  const answer = (k) => {
+  const answer = async (k) => {
     if (sel !== null || !cur || cur.writing) return;
     setSel(k);
-    const ok = cur.opts[k].ok;
-    const nA = [...asked, { lvl: cur.lvl, type: cur.type, ok }];
-    const nL = Math.max(0, Math.min(4, L + (ok ? 1 : -1)));
-    setAsked(nA); setL(nL);
-    setTimeout(() => {
+    try {
+      const [r] = await Promise.all([placementAnswer(sid, cur.id, cur.options[k].i), sleep(650)]);
       setSel(null);
-      if (nA.length >= TOTAL) { setCur({ writing: true }); return; }
-      const q = pickQ(code, nL, used, nA.length);
-      setUsed([...used, q.i]); setCur(q);
-    }, 800);
+      if (r.done) { setPos(total); setCur({ writing: true }); } else { setPos(r.question.position); setCur(r.question); }
+    } catch (e) { setSel(null); setErr(explain(e)); setStage('intro'); }
   };
 
   /** inserts the student AND increments the seat count (one atomic DB function) */
@@ -178,6 +189,15 @@ export default function PlacementTest({ staff = false, goDashboard }) {
       setBusy(null);
     }
   };
+
+  /** result sheet: a ready WhatsApp message (opens a chat with the student's own number) and a print/PDF view */
+  const sheetText = () => {
+    const lines = [p.shareHead.replace('{centre}', center.name), '', p.shareLine.replace('{name}', name.trim()).replace('{lang}', p.langs[code]).replace('{level}', CEFR[res.est]),
+      `${p.grammar} ${res.g}% · ${p.vocab} ${res.v}% · ${p.reading} ${res.rd}% · ${p.writing} ${res.w}%`];
+    if (groups && groups.length) { lines.push('', p.shareClasses); groups.forEach((g) => lines.push(`• ${g.title} — ${dayName(t.locale, g.day)} ${fmtTime(g.start_min)}–${fmtTime(g.start_min + g.dur_min)} — ${num.format(g.price_mad)} ${p.month}`)); }
+    return lines.join('\n');
+  };
+  const whatsapp = () => window.open('https://wa.me/' + waNumber(phone) + '?text=' + encodeURIComponent(sheetText()), '_blank', 'noopener,noreferrer');
 
   /* ================= INTRO ================= */
   if (stage === 'intro') {
@@ -210,8 +230,9 @@ export default function PlacementTest({ staff = false, goDashboard }) {
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-slate-500">
               {p.facts.map((f, i) => { const FI = FACT_ICONS[i]; return <span key={i} className="flex items-center gap-1.5"><FI size={14} className="text-brand" />{f}</span>; })}
             </div>
-            <button disabled={!valid} onClick={start} className={'flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition-all ' + (valid ? 'bg-brand text-white shadow-sm shadow-brand/30 hover:-translate-y-px hover:bg-indigo-600 hover:shadow-md' : 'cursor-not-allowed bg-slate-100 text-slate-400')}>
-              {p.start}<ArrowRight size={16} className="rtl:-scale-x-100" />
+            {err && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{err}</div>}
+            <button disabled={!valid || starting} onClick={start} className={'flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition-all ' + (valid && !starting ? 'bg-brand text-white shadow-sm shadow-brand/30 hover:-translate-y-px hover:bg-indigo-600 hover:shadow-md' : 'cursor-not-allowed bg-slate-100 text-slate-400')}>
+              {starting ? <Loader size={16} className="animate-spin" /> : <>{p.start}<ArrowRight size={16} className="rtl:-scale-x-100" /></>}
             </button>
           </div>
         </Card>
@@ -219,18 +240,21 @@ export default function PlacementTest({ staff = false, goDashboard }) {
     );
   }
 
+
   /* ================= QUIZ (full screen) ================= */
   if (stage === 'quiz' && cur) {
-    const n = cur.writing ? TOTAL + 1 : asked.length + 1;
-    const pct = ((n - 1) / (TOTAL + 1)) * 100;
+    const n = cur.writing ? total + 1 : pos + 1;
+    const pct = ((n - 1) / (total + 1)) * 100;
     const mm = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
     const wc = words(text);
+    const kindTone = { g: 'bg-indigo-50 text-brand', v: 'bg-violet-50 text-violet-700', r: 'bg-sky-50 text-sky-700' };
+    const kindLabel = { g: p.grammar, v: p.vocab, r: p.reading };
     return (
       <div className="fixed inset-0 z-[60] flex flex-col bg-canvas" dir={t.dir}>
         <div className="h-1.5 w-full bg-slate-200"><div className="h-full rounded-e-full bg-brand transition-all duration-500" style={{ width: pct + '%' }}></div></div>
         <div className="flex items-center justify-between px-4 py-4 sm:px-8">
           <button onClick={() => setStage('intro')} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:bg-white hover:text-ink"><X size={16} />{p.exit}</button>
-          <span className="text-sm font-medium text-slate-500">{p.q} <b className="text-ink">{n}</b> {p.of} {TOTAL + 1}</span>
+          <span className="text-sm font-medium text-slate-500">{p.q} <b className="text-ink">{n}</b> {p.of} {total + 1}</span>
           <span className={'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ' + (left < 60 ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-line bg-white text-ink')}><Timer size={15} />{mm}</span>
         </div>
         <div className="flex flex-1 items-start justify-center overflow-y-auto px-4 pb-10 pt-4 sm:items-center sm:px-8">
@@ -241,16 +265,19 @@ export default function PlacementTest({ staff = false, goDashboard }) {
                 <h2 className="mt-4 text-xl font-semibold leading-snug sm:text-2xl" dir="ltr" lang={code}>{WPROMPT[code]}</h2>
                 <textarea value={text} maxLength={1200} onChange={(e) => setText(e.target.value)} rows={6} dir="ltr" lang={code} className="mt-5 w-full resize-none rounded-xl border border-line bg-white p-4 text-base outline-none transition-all focus:border-brand focus:ring-4 focus:ring-brand/10"></textarea>
                 <div className="mt-2 flex items-center justify-between text-xs text-slate-500"><span>{p.wHint}</span><span className="font-semibold text-ink">{wc} {p.words}</span></div>
-                <button disabled={wc < 3} onClick={() => setStage('analyzing')} className={'mt-5 flex w-full items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-semibold transition-all ' + (wc >= 3 ? 'bg-brand text-white shadow-sm shadow-brand/30 hover:bg-indigo-600' : 'cursor-not-allowed bg-slate-100 text-slate-400')}><Sparkles size={16} />{p.submit}</button>
+                <button onClick={() => setStage('analyzing')} className="mt-5 flex w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 py-3 text-sm font-semibold text-white shadow-sm shadow-brand/30 transition-all hover:-translate-y-px hover:bg-indigo-600">
+                  {p.finish}<ArrowRight size={16} className="rtl:-scale-x-100" />
+                </button>
               </>
             ) : (
               <>
-                <span className={'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ' + (cur.type === 'g' ? 'bg-indigo-50 text-brand' : 'bg-violet-50 text-violet-700')}>{cur.type === 'g' ? p.grammar : p.vocab}</span>
+                <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + kindTone[cur.kind]}>{cur.kind === 'r' && <BookOpen size={12} />}{kindLabel[cur.kind]}</span>
+                {cur.passage && <div className="mt-4 rounded-xl border border-line bg-white p-4 text-[15px] leading-7 text-slate-700" dir="ltr" lang={code}>{cur.passage}</div>}
                 <h2 className="mt-4 text-xl font-semibold leading-snug sm:text-2xl" dir="ltr" lang={code}>{cur.prompt}</h2>
                 <div className="mt-6 space-y-3" dir="ltr" lang={code}>
-                  {cur.opts.map((o, k) => (
-                    <button key={k} onClick={() => answer(k)} className={'flex w-full items-center gap-3 rounded-xl border p-4 text-start text-base font-medium transition-all ' + (sel === k ? 'border-brand bg-indigo-50 ring-2 ring-brand/20' : 'border-line bg-white hover:-translate-y-px hover:border-indigo-300 hover:shadow-sm')}>
-                      <span className={'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ' + (sel === k ? 'bg-brand text-white' : 'bg-slate-100 text-slate-500')}>{'ABC'[k]}</span>{o.t}
+                  {cur.options.map((o, k) => (
+                    <button key={o.i} disabled={sel !== null} onClick={() => answer(k)} className={'flex w-full items-center gap-3 rounded-xl border p-4 text-start text-base font-medium transition-all ' + (sel === k ? 'border-brand bg-indigo-50 ring-2 ring-brand/20' : 'border-line bg-white hover:border-indigo-300 hover:bg-indigo-50/40')}>
+                      <span className={'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ' + (sel === k ? 'bg-brand text-white' : 'bg-slate-100 text-slate-500')}>{'ABCDE'[k]}</span>{o.t}
                     </button>
                   ))}
                 </div>
@@ -258,6 +285,19 @@ export default function PlacementTest({ staff = false, goDashboard }) {
             )}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  /* ================= GRADING FAILED (the answers are safe on the server; retry) ================= */
+  if (stage === 'retry') {
+    return (
+      <div className="mx-auto max-w-md pt-10">
+        <Card className="p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><AlertTriangle size={26} /></div>
+          <p className="mt-5 text-sm text-slate-700" role="alert">{err}</p>
+          <button onClick={() => { setErr(null); setAttempt((a) => a + 1); setStage('analyzing'); }} className="mt-6 inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-600"><RotateCcw size={15} />{p.retry}</button>
+        </Card>
       </div>
     );
   }
@@ -284,6 +324,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
   /* ================= RESULTS ================= */
   const lvl = CEFR[res.est];
   const fb = res.feedback || (res.g >= res.v + 10 ? p.fbG : res.v >= res.g + 10 ? p.fbV : p.fbB);
+  const today = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   const range = (g) => fmtTime(g.start_min) + ' – ' + fmtTime(g.start_min + g.dur_min);
 
   return (
@@ -303,10 +344,15 @@ export default function PlacementTest({ staff = false, goDashboard }) {
             <h2 className="text-base font-semibold">{p.brk}</h2>
             <Bar label={p.grammar} value={res.g} on={on} tone="bg-brand" />
             <Bar label={p.vocab} value={res.v} on={on} tone="bg-violet-500" />
+            <Bar label={p.reading} value={res.rd} on={on} tone="bg-teal-500" />
             <Bar label={p.writing} value={res.w} on={on} tone="bg-sky-500" />
             <div className="rounded-xl border border-line bg-canvas p-4">
               <div className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={15} className="text-brand" />{p.fbT}</div>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{fb}</p>
+            </div>
+            <div className="flex flex-wrap gap-2 print:hidden">
+              <button onClick={() => window.print()} className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm font-medium transition-colors hover:bg-slate-50"><Printer size={15} />{p.printSheet}</button>
+              <button onClick={whatsapp} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"><MessageCircle size={15} />{p.whatsappSheet}</button>
             </div>
             {res.fallback && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{p.aiNote}</div>}
           </div>
@@ -360,6 +406,19 @@ export default function PlacementTest({ staff = false, goDashboard }) {
             ))}
           </div>
         )}
+      </div>
+
+      <div className="print-only" aria-hidden="true">
+        <h1 style={{ fontSize: 22, fontWeight: 700 }}>{center.name}</h1>
+        <p style={{ color: '#475569', marginTop: 2 }}>{p.sheetTitle} · {today}</p>
+        <hr style={{ margin: '14px 0' }} />
+        <p style={{ fontSize: 18 }}><b>{name.trim()}</b> — {p.langs[code]}</p>
+        <p style={{ fontSize: 40, fontWeight: 700, margin: '10px 0' }}>{CEFR[res.est]} <span style={{ fontSize: 18, fontWeight: 500 }}>{p.lv[res.est]}</span></p>
+        <table style={{ borderCollapse: 'collapse', width: '100%', margin: '8px 0 14px' }}><tbody>
+          {[[p.grammar, res.g], [p.vocab, res.v], [p.reading, res.rd], [p.writing, res.w]].map(([k, v]) => (<tr key={k}><td style={{ padding: '6px 0', width: '40%' }}>{k}</td><td style={{ padding: '6px 0', fontWeight: 600 }}>{v}%</td></tr>))}
+        </tbody></table>
+        <p style={{ lineHeight: 1.6 }}>{fb}</p>
+        {groups && groups.length > 0 && (<><h2 style={{ fontSize: 16, fontWeight: 700, marginTop: 18 }}>{p.shareClasses}</h2><ul style={{ marginTop: 6, paddingInlineStart: 18 }}>{groups.map((g) => <li key={g.id}>{g.title} — {dayName(t.locale, g.day)} {range(g)} — {num.format(g.price_mad)} {p.month}</li>)}</ul></>)}
       </div>
     </div>
   );

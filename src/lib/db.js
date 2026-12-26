@@ -92,12 +92,20 @@ export async function dashboardData() {
 
 /* ------------------- public RPCs (placement test) ------------------- */
 export const listOpenSessions = async (track) => must(await supabase.rpc('list_open_sessions', { p_track: track }));
-export const savePlacementResult = async (r) =>
-  must(await supabase.rpc('save_placement_result', {
-    p_full_name: r.name, p_phone: r.phone, p_language: r.language, p_cefr: r.cefr, p_confidence: r.confidence,
-    p_grammar: r.grammar, p_vocabulary: r.vocabulary, p_writing: r.writing, p_mcq: r.mcq,
-    p_feedback: r.feedback, p_sample: r.sample, p_ai: r.ai
-  }));
+/** the test is scored by the database: the browser only ever sees the question text and the answer options */
+export const placementStart = async (language) => must(await supabase.rpc('placement_start', { p_language: language }));
+export const placementAnswer = async (sessionId, questionId, choice) => must(await supabase.rpc('placement_answer', { p_session: sessionId, p_question: questionId, p_choice: choice }));
+/** the server scores the answers, grades the writing with Gemini (key stays on the server) and stores the result */
+export async function finishPlacement(payload, timeoutMs = 40000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch('/api/placement-finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(json.error || 'api_' + res.status), { status: res.status });
+    return json;
+  } finally { clearTimeout(timer); }
+}
 export const enrollStudent = async (e) =>
   must(await supabase.rpc('enroll_student', {
     p_full_name: e.name, p_phone: e.phone, p_language: e.language, p_level: e.level,
