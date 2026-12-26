@@ -32,7 +32,7 @@ export const overlaps = (a, b) => a.day === b.day && a.start < b.start + b.dur &
 
 export function findConflicts(draft, sessions) {
   const clash = sessions.filter((s) => overlaps(s, draft));
-  return { roomC: clash.filter((s) => s.room === draft.room), teacherC: clash.filter((s) => s.teacher === draft.teacher) };
+  return { roomC: draft.room == null ? [] : clash.filter((s) => s.room === draft.room), teacherC: clash.filter((s) => s.teacher === draft.teacher) };
 }
 
 /* nearest other room (cycling upward) that is free at the same time */

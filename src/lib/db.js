@@ -17,13 +17,14 @@ export function errKind(e) {
 
 /* ------------------------------ sessions ------------------------------ */
 const fromRow = (r) => ({
-  id: r.id, title: r.title, track: r.track, level: r.level, teacher: r.teacher, room: r.room, day: r.day,
+  id: r.id, title: r.title, track: r.track, level: r.level, teacher: r.teacher, room: r.room, mode: r.mode || 'in_person', meetingUrl: r.meeting_url || '', day: r.day,
   start: r.start_min, dur: r.dur_min, cap: r.cap, enrolled: r.enrolled, price: r.price_mad
 });
 const toRow = (s) => {
-  const m = { title: 'title', track: 'track', level: 'level', teacher: 'teacher', room: 'room', day: 'day', start: 'start_min', dur: 'dur_min', cap: 'cap', enrolled: 'enrolled', price: 'price_mad' };
+  const m = { title: 'title', track: 'track', level: 'level', teacher: 'teacher', room: 'room', mode: 'mode', meetingUrl: 'meeting_url', day: 'day', start: 'start_min', dur: 'dur_min', cap: 'cap', enrolled: 'enrolled', price: 'price_mad' };
   const row = {};
   Object.keys(s).forEach((k) => { if (m[k]) row[m[k]] = s[k]; });
+  if ('meetingUrl' in s) row.meeting_url = String(s.meetingUrl || '').trim() || null;   // empty = no link
   return row;
 };
 

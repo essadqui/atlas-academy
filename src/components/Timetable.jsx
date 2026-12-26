@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Plus, X, Clock, DoorOpen, Users, Trash2, User, Minus, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Plus, X, Clock, DoorOpen, Users, Trash2, User, Minus, AlertTriangle, RefreshCw, Video, Copy, ExternalLink } from 'lucide-react';
 import { Card, Select, Skeleton } from './ui';
 import AddSessionModal from './AddSessionModal';
 import { useLive } from '../lib/useLive';
@@ -18,12 +18,15 @@ const COLS = 'grid grid-cols-[56px_repeat(6,minmax(0,1fr))]';
 
 function SessionDetail({ s, onClose, onRemove, onSeats }) {
   const { t } = useLang();
+  const toast = useToast();
+  const copy = async (text, ok) => { try { await navigator.clipboard.writeText(text); toast.success(ok); } catch { toast.error(t.onl.copyFail); } };
+  const message = () => t.onl.shareMsg.replace('{title}', s.title).replace('{when}', dayName(t.locale, s.day) + ' ' + fmtTime(s.start) + '–' + fmtTime(s.start + s.dur)).replace('{url}', s.meetingUrl);
   const tt = t.tt;
   const tr = trackOf(s.track);
   const pct = Math.round((s.enrolled / s.cap) * 100);
   const rows = [
     [User, tt.fTeacher, teacherOf(s.teacher).name],
-    [DoorOpen, tt.fRoom, tt.room + ' ' + s.room],
+    s.mode === 'online' ? [Video, tt.fRoom, t.onl.online] : [DoorOpen, tt.fRoom, tt.room + ' ' + s.room],
     [Clock, tt.time, dayName(t.locale, s.day) + ' · ' + fmtTime(s.start) + '–' + fmtTime(s.start + s.dur)]
   ];
   return (
@@ -43,6 +46,19 @@ function SessionDetail({ s, onClose, onRemove, onSeats }) {
               <div key={k} className="flex items-center gap-3"><Ic size={16} className="text-slate-400" /><dt className="w-20 text-slate-500">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
+          {s.mode === 'online' && (
+            <div className="mt-4 rounded-lg border border-line bg-canvas p-3 text-sm">
+              {s.meetingUrl ? (
+                <>
+                  <a href={s.meetingUrl} target="_blank" rel="noopener noreferrer" dir="ltr" className="flex items-center gap-1.5 break-all font-medium text-brand hover:underline"><ExternalLink size={14} className="shrink-0" />{s.meetingUrl}</a>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button onClick={() => copy(s.meetingUrl, t.onl.copied)} className="inline-flex items-center gap-1.5 rounded-md border border-line bg-white px-2.5 py-1.5 text-xs font-medium hover:bg-slate-50"><Copy size={13} />{t.onl.copyLink}</button>
+                    <button onClick={() => copy(message(), t.onl.copied)} className="inline-flex items-center gap-1.5 rounded-md bg-brand px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-600"><Copy size={13} />{t.onl.copyMsg}</button>
+                  </div>
+                </>
+              ) : <p className="text-xs text-slate-500">{t.onl.noLink}</p>}
+            </div>
+          )}
           <div className="mt-5">
             <div className="mb-1.5 flex items-center justify-between text-sm">
               <span className="flex items-center gap-1.5 text-slate-500"><Users size={15} />{s.enrolled}/{s.cap} {tt.seats}</span>
@@ -86,7 +102,7 @@ function Block({ s, onOpen }) {
           {s.dur >= 120 && <div className="mt-0.5 text-[11px] opacity-70" dir="ltr">{fmtTime(s.start)}–{fmtTime(s.start + s.dur)}</div>}
         </div>
         <div className="flex items-center justify-between gap-1 text-[11px] font-medium">
-          <span className="rounded bg-white/70 px-1">{tt.room} {s.room}</span>
+          <span className="rounded bg-white/70 px-1">{s.mode === 'online' ? t.onl.online : tt.room + ' ' + s.room}</span>
           <span className={full ? 'font-semibold text-rose-600' : ''}>{s.enrolled}/{s.cap} {tt.seats}</span>
         </div>
       </div>
@@ -124,7 +140,7 @@ export default function Timetable() {
   const [openId, setOpenId] = useState(null);
 
   const filtered = useMemo(
-    () => sessions.filter((s) => (room === 'all' || s.room === Number(room)) && (teacher === 'all' || s.teacher === teacher) && (track === 'all' || s.track === track)),
+    () => sessions.filter((s) => (room === 'all' || (room === 'online' ? s.mode === 'online' : s.room === Number(room))) && (teacher === 'all' || s.teacher === teacher) && (track === 'all' || s.track === track)),
     [sessions, room, teacher, track]
   );
   const byDay = useMemo(() => [0, 1, 2, 3, 4, 5].map((d) => layoutDay(filtered.filter((s) => s.day === d))), [filtered]);
@@ -161,6 +177,7 @@ export default function Timetable() {
           <Select className="min-w-[9rem] flex-1" label={tt.fRoom} value={room} onChange={setRoom}>
             <option value="all">{tt.allRooms}</option>
             {ROOMS.map((r) => <option key={r} value={r}>{tt.room} {r}</option>)}
+            <option value="online">{t.onl.online}</option>
           </Select>
           <Select className="min-w-[9rem] flex-1" label={tt.fTeacher} value={teacher} onChange={setTeacher}>
             <option value="all">{tt.allTeachers}</option>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Plus, Pencil, Trash2, Users, X, Loader, AlertTriangle, RefreshCw, CalendarDays, DoorOpen, UserMinus } from 'lucide-react';
+import { Search, Plus, Pencil, Trash2, Users, X, Loader, AlertTriangle, RefreshCw, CalendarDays, DoorOpen, Video, UserMinus } from 'lucide-react';
 import { Card, Skeleton, Select, StatusBadge } from './ui';
 import AddSessionModal from './AddSessionModal';
 import { useLive } from '../lib/useLive';
@@ -133,7 +133,7 @@ export default function Classes() {
                     return (
                       <tr key={s.id} className="transition-colors hover:bg-slate-50/70">
                         <td className="px-5 py-3 sm:px-6"><div className="flex items-center gap-3"><span className={'h-9 w-1.5 rounded-full ' + tr.bar}></span><div><div className="font-medium">{s.title}</div><div className="text-xs text-slate-500">{trackLabel(t, s.track)}{s.level ? ' · ' + s.level : ''}</div></div></div></td>
-                        <td className="px-5 py-3 text-slate-600 sm:px-6"><div className="flex items-center gap-1.5"><CalendarDays size={14} className="text-slate-400" />{dayName(t.locale, s.day)} <span dir="ltr">{fmtTime(s.start)}–{fmtTime(s.start + s.dur)}</span></div><div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><DoorOpen size={13} className="text-slate-400" />{t.tt.room} {s.room}</div></td>
+                        <td className="px-5 py-3 text-slate-600 sm:px-6"><div className="flex items-center gap-1.5"><CalendarDays size={14} className="text-slate-400" />{dayName(t.locale, s.day)} <span dir="ltr">{fmtTime(s.start)}–{fmtTime(s.start + s.dur)}</span></div><div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">{s.mode === 'online' ? <Video size={13} className="text-indigo-500" /> : <DoorOpen size={13} className="text-slate-400" />}{s.mode === 'online' ? t.onl.online : t.tt.room + ' ' + s.room}</div></td>
                         <td className="px-5 py-3 text-slate-600 sm:px-6">{teacherOf(s.teacher).name}</td>
                         <td className="px-5 py-3 sm:px-6"><div className="w-32"><div className="mb-1 flex justify-between text-xs"><span className={pct >= 100 ? 'font-semibold text-rose-600' : 'text-slate-600'}>{s.enrolled}/{s.cap}</span><span className="text-slate-400">{pct}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={'h-full rounded-full ' + (pct >= 100 ? 'bg-rose-500' : tr.bar)} style={{ width: Math.min(100, pct) + '%' }}></div></div></div></td>
                         <td className="whitespace-nowrap px-5 py-3 font-medium sm:px-6">{fmt(s.price)}<span className="text-xs font-normal text-slate-400"> / {t.pt.month.split('/')[1]?.trim() || ''}</span></td>

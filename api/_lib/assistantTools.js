@@ -45,7 +45,7 @@ const check = ({ data, error }) => { if (error) throw error; return data; };
 
 async function sessionsById(db, ctx) {
   if (!ctx.sessions) {
-    const rows = check(await db.from('timetable_sessions').select('id,title,track,level,teacher,room,day,start_min,dur_min,cap,enrolled,price_mad'));
+    const rows = check(await db.from('timetable_sessions').select('id,title,track,level,teacher,room,mode,day,start_min,dur_min,cap,enrolled,price_mad'));
     ctx.sessions = new Map(rows.map((s) => [s.id, s]));
   }
   return ctx.sessions;
@@ -144,7 +144,7 @@ const list_classes = {
     if (track) rows = rows.filter((s) => s.track === track);
     if (day) rows = rows.filter((s) => DAYS[s.day] === day);
     if (teacher) rows = rows.filter((s) => s.teacher.toLowerCase().includes(teacher));
-    const out = rows.map((s) => ({ id: s.id, title: s.title, track: s.track, level: s.level, teacher: s.teacher, day: DAYS[s.day], start: hhmm(s.start_min), end: hhmm(s.start_min + s.dur_min), room: s.room, enrolled: s.enrolled, capacity: s.cap, fill_pct: pct(s.enrolled, s.cap), monthly_price_mad: s.price_mad }))
+    const out = rows.map((s) => ({ id: s.id, title: s.title, track: s.track, level: s.level, teacher: s.teacher, day: DAYS[s.day], start: hhmm(s.start_min), end: hhmm(s.start_min + s.dur_min), room: s.room, mode: s.mode === 'online' ? 'online' : 'in person', enrolled: s.enrolled, capacity: s.cap, fill_pct: pct(s.enrolled, s.cap), monthly_price_mad: s.price_mad }))
       .filter((s) => below == null || s.fill_pct < below).sort((x, y) => DAYS.indexOf(x.day) - DAYS.indexOf(y.day) || x.start.localeCompare(y.start));
     return { data: { classes: out, count: out.length, note: 'Room and teacher double-bookings are blocked by the database, so schedule conflicts cannot exist.' }, rows: out.length };
   }

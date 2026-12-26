@@ -23,20 +23,22 @@ export default function AddSessionModal({ sessions: all, session, onAdd, onClose
   const sessions = session ? all.filter((s) => s.id !== session.id) : all;
   const { data: tList } = useLive(fetchTeachers, TCH);
   const [d, setD] = useState({
-    title: '', track: 'German', level: 'B1', teacher: 'Karim Benali', room: 1, day: 0, start: 9 * 60, dur: 90, cap: 16, enrolled: 0, price: 600,
-    ...(session ? { title: session.title, track: session.track, level: session.level || '', teacher: session.teacher, room: session.room, day: session.day, start: session.start, dur: session.dur, cap: session.cap, enrolled: session.enrolled, price: session.price } : {})
+    title: '', track: 'German', level: 'B1', teacher: 'Karim Benali', room: 1, mode: 'in_person', meetingUrl: '', day: 0, start: 9 * 60, dur: 90, cap: 16, enrolled: 0, price: 600,
+    ...(session ? { title: session.title, track: session.track, level: session.level || '', teacher: session.teacher, room: session.room, mode: session.mode || 'in_person', meetingUrl: session.meetingUrl || '', day: session.day, start: session.start, dur: session.dur, cap: session.cap, enrolled: session.enrolled, price: session.price } : {})
   });
   const pool = tList && tList.length ? tList.filter((x) => x.active) : TEACHERS;
   const teachers = pool.some((x) => x.id === d.teacher) ? pool : [...pool, teacherOf(d.teacher)];
   const set = (k, v) => setD((x) => ({ ...x, [k]: v }));
   const setTrack = (track) => setD((x) => ({ ...x, track, level: track === 'Web Dev' ? '' : x.level || 'B1', teacher: (pool.find((p) => p.track === track) || pool[0] || TEACHERS[0]).id }));
 
-  const { roomC, teacherC } = findConflicts(d, sessions);
+  const { roomC, teacherC } = findConflicts({ ...d, room: d.mode === 'online' ? null : d.room }, sessions);
   const late = d.start + d.dur > DAY_END;
   const hasConflict = roomC.length > 0 || teacherC.length > 0;
   const roomFix = roomC.length && !teacherC.length ? freeRoom(d, sessions) : null;
   const slotFix = hasConflict ? nextSlot(d, sessions) : null;
-  const canSave = !hasConflict && !late;
+  const online = d.mode === 'online';
+  const urlBad = online && d.meetingUrl.trim() !== '' && !/^https:\/\/[^\s<>"]{4,}$/.test(d.meetingUrl.trim());
+  const canSave = !hasConflict && !late && !urlBad;
   const range = (s, dur) => fmtTime(s) + '–' + fmtTime(s + dur);
 
   const save = async () => {
@@ -44,7 +46,7 @@ export default function AddSessionModal({ sessions: all, session, onAdd, onClose
     setBusy(true);
     const ok = await onAdd({
       title: d.title.trim() || trackLabel(t, d.track),
-      track: d.track, level: d.level || null, teacher: d.teacher, room: d.room, day: d.day, start: d.start, dur: d.dur,
+      track: d.track, level: d.level || null, teacher: d.teacher, room: online ? null : d.room, mode: d.mode, meetingUrl: online ? d.meetingUrl.trim() : '', day: d.day, start: d.start, dur: d.dur,
       cap: d.cap, enrolled: Math.min(d.enrolled, d.cap), price: Number(d.price) || 0
     });
     setBusy(false);
@@ -72,9 +74,23 @@ export default function AddSessionModal({ sessions: all, session, onAdd, onClose
             <Select label={tt.teacher} value={d.teacher} onChange={(v) => set('teacher', v)}>
               {teachers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
-            <Select label={tt.fRoom} value={d.room} onChange={(v) => set('room', Number(v))}>
-              {ROOMS.map((r) => <option key={r} value={r}>{tt.room} {r}</option>)}
-            </Select>
+            <div className="sm:col-span-2">
+              <span className="mb-1 block text-xs font-medium text-slate-500">{t.onl.mode}</span>
+              <div className="inline-flex rounded-lg border border-line bg-canvas p-0.5">
+                {[['in_person', t.onl.inPerson], ['online', t.onl.online]].map(([k, label]) => (
+                  <button key={k} type="button" aria-pressed={d.mode === k} onClick={() => set('mode', k)} className={'rounded-md px-3 py-1.5 text-sm font-medium transition-colors ' + (d.mode === k ? 'bg-white text-brand shadow-sm' : 'text-slate-500 hover:text-ink')}>{label}</button>
+                ))}
+              </div>
+            </div>
+            {online ? (
+              <label className="block sm:col-span-2"><span className="mb-1 block text-xs font-medium text-slate-500">{t.onl.link}</span>
+                <input value={d.meetingUrl} onChange={(e) => set('meetingUrl', e.target.value)} dir="ltr" maxLength={500} placeholder="https://meet.google.com/…" className={'w-full rounded-lg border bg-white px-3 py-2 text-sm outline-none transition-all focus:ring-4 ' + (urlBad ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : 'border-line focus:border-brand focus:ring-brand/10')} />
+                <span className={'mt-1 block text-xs ' + (urlBad ? 'text-rose-600' : 'text-slate-400')}>{urlBad ? t.onl.linkInvalid : t.onl.linkHelp}</span></label>
+            ) : (
+              <Select label={tt.fRoom} value={d.room} onChange={(v) => set('room', Number(v))}>
+                {ROOMS.map((r) => <option key={r} value={r}>{tt.room} {r}</option>)}
+              </Select>
+            )}
             <Select label={tt.day} value={d.day} onChange={(v) => set('day', Number(v))}>
               {[0, 1, 2, 3, 4, 5].map((i) => <option key={i} value={i}>{dayName(t.locale, i)}</option>)}
             </Select>

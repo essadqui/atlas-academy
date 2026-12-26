@@ -163,3 +163,9 @@ Run `supabase/migration-009-lessons-exams.sql` once (after 007 and 008), then up
 - **Lessons** page: for each class and class date, write the topic, what was covered and the homework. Teachers see only their own classes. When the weekly exercise is generated, the lessons of the last 3 weeks are sent to the AI so the exercise practises what was really taught (a focus typed by the teacher still takes priority).
 - **Exams** page: create an exam for a class (type, date, maximum score), then enter each student's score or mark them absent. A score can never exceed the maximum; the database refuses it too.
 - The AI assistant can now answer questions about exam results (averages, best/lowest, students below 50%, students whose last result dropped) and about what each class studied.
+
+## Online live classes (migration 010)
+
+Run `supabase/migration-010-online-classes.sql` once, then upload `src`, `api`, `supabase`.
+
+In **Timetable → Add new session** choose *Online*: no room is needed (online classes never clash with room bookings; a teacher still cannot be in two classes at once), you keep the seat limit, and you can paste the Zoom / Google Meet / Teams link (must start with `https://`). Click the class to open the link or **Copy WhatsApp message** (title, day and time, link) and send it to the students yourself. The Classes page and the timetable show an *Online* badge, and the room filter has an *Online* option.

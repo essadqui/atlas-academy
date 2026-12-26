@@ -35,7 +35,7 @@ const S = [
   ['English Kids', 'English', 'A1', 'Sarah Mitchell', 3, 5, 600, 120, 15, 13, 500], ['German Intensive', 'German', 'B1', 'Karim Benali', 1, 5, 600, 180, 16, 15, 800],
   ['Spanish Conversation', 'Spanish', 'B1', 'Carlos Ruiz', 4, 5, 840, 90, 14, 7, 550]
 ];
-let sessions = S.map((r, i) => ({ id: 's' + i, title: r[0], track: r[1], level: r[2], teacher: r[3], room: r[4], day: r[5], start: r[6], dur: r[7], cap: r[8], enrolled: r[9], price: r[10] }));
+let sessions = S.map((r, i) => ({ id: 's' + i, title: r[0], track: r[1], level: r[2], teacher: r[3], room: r[4], mode: 'in_person', meetingUrl: '', day: r[5], start: r[6], dur: r[7], cap: r[8], enrolled: r[9], price: r[10] }));
 
 let students = [];
 let payments = [];
@@ -91,7 +91,7 @@ export const dashboardData = async () => {
 export const fetchSessions = async () => { await wait(); return sessions.map((s) => ({ ...s })); };
 export const insertSession = async (s) => {
   await wait();
-  if (sessions.some((x) => x.day === s.day && x.start < s.start + s.dur && s.start < x.start + x.dur && (x.room === s.room || x.teacher === s.teacher))) throw Object.assign(new Error('conflict'), { code: '23P01' });
+  if (sessions.some((x) => x.day === s.day && x.start < s.start + s.dur && s.start < x.start + x.dur && ((s.room != null && x.room === s.room) || x.teacher === s.teacher))) throw Object.assign(new Error('conflict'), { code: '23P01' });
   const row = { id: uid(), ...s };
   sessions.push(row);
   emit();
