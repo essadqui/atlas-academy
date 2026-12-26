@@ -179,3 +179,20 @@ Run `supabase/migration-011-placement-test.sql` once (after 010; it can be paste
 - **Writing** is graded by Gemini together with the verified score. The AI can move the level by at most 2 steps from what the questions show. If Gemini is unavailable the level comes from the questions alone and the result is marked as an automatic estimate.
 - **Result sheet:** *Print / save as PDF* and *Send result on WhatsApp* (opens a WhatsApp chat with the student's number and a ready message with the level, scores and the recommended classes). The recommended classes (open groups of the right language and level, with seats left and price) are shown on the result and enrol in one click.
 - To add or fix questions, edit rows in `placement_questions` (Supabase > Table editor is blocked for the public; use the SQL Editor).
+
+## Marketing and centre management (migration 012)
+
+Run `supabase/migration-012-marketing-management.sql` once in the Supabase SQL Editor (safe to run again).
+
+**Marketing** (admin + office staff)
+- *Leads*: every enquiry with source, interest, status (new, contacted, trial, enrolled, lost), next follow-up and an activity log. People who finish the placement test become leads automatically; a student put in a class closes the lead with the same phone number.
+- *Campaigns*: dates, channel, planned budget and goal. Spend = expenses linked to the campaign (admin only).
+- *AI plan*: `POST /api/marketing-plan` builds a monthly plan from real numbers (leads, free seats, campaigns, and finances for the admin). Needs `GEMINI_API_KEY`. Limit: 10 plans per day (`MARKETING_PLAN_DAILY_LIMIT`).
+- *Results*: leads, conversion and cost per student by source and by campaign.
+
+**Centre management**
+- *Finance* (admin only): income (payments received) vs expenses, profit per month, expenses by category.
+- *Payroll* (admin only): hours come from the Lessons log × hourly rate. "Mark as paid" creates the salary expense (one per teacher per month).
+- *Tasks* and *Rooms and equipment* (admin + office staff): to-do list with owner and due date; equipment list with condition and next check; weekly room usage from the timetable.
+
+Teachers see none of these pages. The MAAMOURA AI assistant gained 4 read-only tools (marketing results, follow-ups, tasks and equipment, and — admin only — finance and payroll). `vercel.json` now lists `api/marketing-plan.js`, so upload both together.

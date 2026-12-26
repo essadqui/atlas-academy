@@ -431,3 +431,141 @@ export const saveExamResults = async (examId, rows) => {
   examResults = [...examResults.filter((x) => x.exam_id !== examId || !rows.some((r) => r.student_id === x.student_id)), ...next];
   emit(); return n;
 };
+
+/* ------------------------------ marketing + centre management (demo) ------------------------------ */
+const mdate = (ago) => new Date(Date.now() - ago * D).toISOString();
+let campaigns = [
+  { id: 'c1', name: 'Back-to-school Instagram', channel: 'instagram', start_date: ymd(-40), end_date: ymd(-10), budget_planned: 1500, goal: '15 new students', status: 'done', notes: null },
+  { id: 'c2', name: 'Flyers near the university', channel: 'flyers', start_date: ymd(-20), end_date: null, budget_planned: 600, goal: null, status: 'running', notes: null }
+];
+let leads = [
+  ['Hajar Ouazzani', '06 22 33 44 55', 'English', 'B1', 'instagram', 'enrolled', 'c1', 30, null], ['Reda Tahiri', '06 77 66 55 44', 'German', 'A2', 'instagram', 'contacted', 'c1', 12, -3],
+  ['Sanaa Berrada', null, 'French', 'B1', 'facebook', 'new', null, 3, 0], ['Ilyas Chraibi', '06 11 22 33 99', 'Spanish', 'A1', 'flyers', 'trial', 'c2', 8, 2],
+  ['Lina Moussaoui', '06 88 99 00 11', 'English', 'A2', 'walk_in', 'lost', null, 25, null], ['Adam Kettani', '06 33 44 55 66', 'Web Dev', null, 'referral', 'enrolled', null, 18, null]
+].map((r, i) => ({ id: 'l' + i, full_name: r[0], phone: r[1], language: r[2], level: r[3], source: r[4], status: r[5], campaign_id: r[6], student_id: null, notes: null, lost_reason: r[5] === 'lost' ? 'Too expensive' : null, next_follow_up: r[8] == null ? null : ymd(r[8]), enrolled_at: r[5] === 'enrolled' ? mdate(r[7] - 5) : null, created_at: mdate(r[7]), updated_at: mdate(1) }));
+let leadNotes = [{ id: 'n1', lead_id: 'l1', kind: 'call', note: 'Called, wants to see the timetable first.', created_at: mdate(4) }];
+const pk = (p) => String(p || '').replace(/\D/g, '').slice(-9);
+
+export const listLeads = async () => { await wait(); return leads.map((l) => ({ ...l })).sort((a, b) => b.created_at.localeCompare(a.created_at)); };
+export const saveLead = async (id, f) => {
+  await wait();
+  const row = { full_name: String(f.full_name).trim(), phone: f.phone?.trim() || null, language: f.language || null, level: f.level || null, source: f.source, status: f.status, campaign_id: f.campaign_id || null, notes: f.notes?.trim() || null, lost_reason: f.status === 'lost' ? (f.lost_reason?.trim() || null) : null, next_follow_up: ['enrolled', 'lost'].includes(f.status) ? null : (f.next_follow_up || null) };
+  if (id) { leads = leads.map((l) => (l.id === id ? { ...l, ...row, enrolled_at: row.status === 'enrolled' ? (l.enrolled_at || new Date().toISOString()) : null } : l)); emit(); return { id }; }
+  const nid = uid(); leads = [{ id: nid, student_id: null, enrolled_at: row.status === 'enrolled' ? new Date().toISOString() : null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...row }, ...leads]; emit(); return { id: nid };
+};
+export const deleteLead = async (id) => { await wait(); leads = leads.filter((l) => l.id !== id); leadNotes = leadNotes.filter((n) => n.lead_id !== id); emit(); };
+export const listLeadNotes = async (leadId) => { await wait(); return leadNotes.filter((n) => n.lead_id === leadId).sort((a, b) => b.created_at.localeCompare(a.created_at)); };
+export const addLeadNote = async (leadId, kind, note) => { await wait(); const n = { id: uid(), lead_id: leadId, kind, note: String(note).trim(), created_at: new Date().toISOString() }; leadNotes = [n, ...leadNotes]; emit(); return { id: n.id }; };
+
+export const listCampaigns = async () => { await wait(); return campaigns.map((c) => ({ ...c })).sort((a, b) => b.start_date.localeCompare(a.start_date)); };
+export const saveCampaign = async (id, f) => {
+  await wait();
+  const row = { name: f.name.trim(), channel: f.channel, start_date: f.start_date, end_date: f.end_date || null, budget_planned: Number(f.budget_planned) || 0, goal: f.goal?.trim() || null, status: f.status || 'planned', notes: f.notes?.trim() || null };
+  if (id) { campaigns = campaigns.map((c) => (c.id === id ? { ...c, ...row } : c)); emit(); return { id }; }
+  const nid = uid(); campaigns = [{ id: nid, ...row }, ...campaigns]; emit(); return { id: nid };
+};
+export const deleteCampaign = async (id) => { await wait(); campaigns = campaigns.filter((c) => c.id !== id); leads = leads.map((l) => (l.campaign_id === id ? { ...l, campaign_id: null } : l)); expenses = expenses.map((e) => (e.campaign_id === id ? { ...e, campaign_id: null } : e)); emit(); };
+export const marketingReport = async (from, to) => {
+  await wait();
+  const inP = leads.filter((l) => l.created_at.slice(0, 10) >= from && l.created_at.slice(0, 10) <= to);
+  const enr = inP.filter((l) => l.status === 'enrolled');
+  const bySource = {}; inP.forEach((l) => { const e = (bySource[l.source] ||= { source: l.source, leads: 0, enrolled: 0 }); e.leads++; if (l.status === 'enrolled') e.enrolled++; });
+  const today = ymd(0); const open = leads.filter((l) => ['new', 'contacted', 'trial'].includes(l.status));
+  return {
+    period: { from, to },
+    totals: { leads: inP.length, enrolled: enr.length, lost: inP.filter((l) => l.status === 'lost').length, open: inP.filter((l) => ['new', 'contacted', 'trial'].includes(l.status)).length, conversion_pct: inP.length ? Math.round(enr.length * 1000 / inP.length) / 10 : null, avg_days_to_enrol: enr.length ? 5 : null },
+    by_source: Object.values(bySource).map((e) => ({ ...e, conversion_pct: Math.round(e.enrolled * 1000 / e.leads) / 10 })).sort((a, b) => b.leads - a.leads),
+    by_campaign: campaigns.map((c) => { const ls = inP.filter((l) => l.campaign_id === c.id); const en = ls.filter((l) => l.status === 'enrolled').length; const spent = expenses.filter((e) => e.campaign_id === c.id).reduce((s, e) => s + Number(e.amount), 0); return { id: c.id, name: c.name, channel: c.channel, status: c.status, budget_planned: c.budget_planned, spent, leads: ls.length, enrolled: en, cost_per_lead: ls.length ? Math.round(spent / ls.length * 100) / 100 : null, cost_per_enrolled: en ? Math.round(spent / en * 100) / 100 : null }; }),
+    follow_ups_overdue: open.filter((l) => l.next_follow_up && l.next_follow_up < today).length,
+    follow_ups_today: open.filter((l) => l.next_follow_up === today).length,
+    money_visible: true
+  };
+};
+
+let plans = [];
+export const listPlans = async () => { await wait(); return plans.map((p) => ({ ...p })); };
+export const deletePlan = async (id) => { await wait(); plans = plans.filter((p) => p.id !== id); emit(); };
+export async function generatePlan(p) {
+  await new Promise((r) => setTimeout(r, 900));
+  const content = '## Situation\nThis is the **demo version**, so this plan is a sample written without AI. In the live app the plan is built from your real leads, free seats and campaigns.\n\n## Objectives\n- Fill the free seats in your classes.\n- Follow up every lead within 24 hours.\n\n## Channels and actions\n- **Week 1:** Instagram posts showing a class in action.\n- **Week 2:** WhatsApp message to people who took the placement test.\n- **Week 3:** Flyers near schools.\n- **Week 4:** Review results in the Results tab.\n\n## What to measure\nLeads, enrolled students and cost per student.';
+  const row = { id: uid(), title: 'Sample plan for ' + p.month, period_month: p.month + '-01', language: p.language, content, created_at: new Date().toISOString() };
+  plans = [row, ...plans]; emit(); return { id: row.id, title: row.title, content };
+}
+
+let expenses = [
+  { id: 'e1', spent_on: ymd(-3), category: 'rent', amount: 3000, description: 'Monthly rent', campaign_id: null, teacher_id: null, pay_month: null },
+  { id: 'e2', spent_on: ymd(-6), category: 'marketing', amount: 450, description: 'Instagram boost', campaign_id: 'c1', teacher_id: null, pay_month: null },
+  { id: 'e3', spent_on: ymd(-9), category: 'utilities', amount: 380, description: 'Electricity and internet', campaign_id: null, teacher_id: null, pay_month: null }
+];
+const mkey = (d) => String(d).slice(0, 7);
+export const financeMonthly = async (n = 12) => {
+  await wait();
+  const out = []; const now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const income = payments.filter((p) => mkey(p.paid_at) === k).reduce((s, p) => s + Number(p.amount), 0);
+    const exp = expenses.filter((e) => mkey(e.spent_on) === k).reduce((s, e) => s + Number(e.amount), 0);
+    out.push({ month: k + '-01', income, expenses: exp, profit: income - exp });
+  }
+  return out;
+};
+export const financeBreakdown = async (from, to) => {
+  await wait(); const m = {};
+  expenses.filter((e) => e.spent_on >= from && e.spent_on <= to).forEach((e) => { m[e.category] = (m[e.category] || 0) + Number(e.amount); });
+  return Object.entries(m).map(([category, total]) => ({ category, total })).sort((a, b) => b.total - a.total);
+};
+export const listExpenses = async (from, to) => { await wait(); return expenses.filter((e) => e.spent_on >= from && e.spent_on <= to).map((e) => ({ ...e })).sort((a, b) => b.spent_on.localeCompare(a.spent_on)); };
+export const saveExpense = async (f) => { await wait(); const row = { id: uid(), spent_on: f.spent_on, category: f.category, amount: Number(f.amount), description: f.description?.trim() || null, campaign_id: f.campaign_id || null, teacher_id: null, pay_month: null }; expenses = [row, ...expenses]; emit(); return { id: row.id }; };
+export const deleteExpense = async (id) => { await wait(); expenses = expenses.filter((e) => e.id !== id); emit(); };
+
+let rates = { t1: 70, t4: 90 };
+export const payrollOverview = async (month) => {
+  await wait();
+  const m = String(month).slice(0, 7);
+  return teachers.map((t) => {
+    const own = sessions.filter((s) => s.teacher === t.full_name);
+    const done = lessons.filter((l) => own.some((s) => s.id === l.session_id) && l.lesson_date.slice(0, 7) === m);
+    const mins = done.reduce((n, l) => n + own.find((s) => s.id === l.session_id).dur, 0);
+    const rate = rates[t.id] || 0; const hours = Math.round(mins / 60 * 100) / 100;
+    const e = expenses.find((x) => x.teacher_id === t.id && x.pay_month === m + '-01');
+    return { teacher_id: t.id, full_name: t.full_name, hourly_rate: rate, lessons: done.length, hours, amount: Math.round(hours * rate * 100) / 100, paid: Boolean(e), paid_on: e?.spent_on || null, paid_amount: e?.amount || null };
+  });
+};
+export const setTeacherRate = async (teacherId, rate) => { await wait(); rates = { ...rates, [teacherId]: Number(rate) || 0 }; emit(); return { teacher_id: teacherId }; };
+export const payTeacher = async (teacherId, month) => {
+  await wait();
+  const m = String(month).slice(0, 7); const cur = new Date().toISOString().slice(0, 7);
+  if (m > cur) throw new Error('future_month');
+  const row = (await payrollOverview(month)).find((r) => r.teacher_id === teacherId);
+  if (!row) throw new Error('teacher_not_found'); if (row.paid) throw new Error('already_paid'); if (row.amount <= 0) throw new Error('nothing_to_pay');
+  expenses = [{ id: uid(), spent_on: ymd(0), category: 'salaries', amount: row.amount, description: 'Salary ' + row.full_name + ' ' + m, campaign_id: null, teacher_id: teacherId, pay_month: m + '-01' }, ...expenses]; emit(); return 'ok';
+};
+
+let tasks = [
+  { id: 'k1', title: 'Print new flyers', details: null, owner: 'Secretary', due_date: ymd(-2), priority: 'high', status: 'open', created_at: mdate(6) },
+  { id: 'k2', title: 'Call parents of pending students', details: 'Use the Students page filter', owner: 'Secretary', due_date: ymd(2), priority: 'normal', status: 'open', created_at: mdate(2) },
+  { id: 'k3', title: 'Renew internet contract', details: null, owner: 'Admin', due_date: null, priority: 'low', status: 'done', created_at: mdate(12) }
+];
+export const listTasks = async () => { await wait(); return tasks.map((t) => ({ ...t })); };
+export const saveTask = async (id, f) => {
+  await wait();
+  const row = { title: f.title.trim(), details: f.details?.trim() || null, owner: f.owner?.trim() || null, due_date: f.due_date || null, priority: f.priority || 'normal', status: f.status || 'open' };
+  if (id) { tasks = tasks.map((t) => (t.id === id ? { ...t, ...row } : t)); emit(); return { id }; }
+  const nid = uid(); tasks = [{ id: nid, created_at: new Date().toISOString(), ...row }, ...tasks]; emit(); return { id: nid };
+};
+export const setTaskStatus = async (id, status) => { await wait(); tasks = tasks.map((t) => (t.id === id ? { ...t, status } : t)); emit(); return { id }; };
+export const deleteTask = async (id) => { await wait(); tasks = tasks.filter((t) => t.id !== id); emit(); };
+
+let equipment = [
+  { id: 'q1', name: 'Projector', category: 'electronics', room: 2, quantity: 1, condition: 'needs_repair', next_check: null, notes: 'Lamp is dim', created_at: mdate(30) },
+  { id: 'q2', name: 'Chairs', category: 'furniture', room: 1, quantity: 16, condition: 'good', next_check: null, notes: null, created_at: mdate(60) },
+  { id: 'q3', name: 'Fire extinguisher', category: 'safety', room: null, quantity: 2, condition: 'good', next_check: ymd(-5), notes: null, created_at: mdate(90) }
+];
+export const listEquipment = async () => { await wait(); return equipment.map((e) => ({ ...e })).sort((a, b) => a.name.localeCompare(b.name)); };
+export const saveEquipment = async (id, f) => {
+  await wait();
+  const row = { name: f.name.trim(), category: f.category || 'other', room: f.room ? Number(f.room) : null, quantity: Math.max(1, Math.floor(Number(f.quantity) || 1)), condition: f.condition || 'good', next_check: f.next_check || null, notes: f.notes?.trim() || null };
+  if (id) { equipment = equipment.map((e) => (e.id === id ? { ...e, ...row } : e)); emit(); return { id }; }
+  const nid = uid(); equipment = [{ id: nid, created_at: new Date().toISOString(), ...row }, ...equipment]; emit(); return { id: nid };
+};
+export const deleteEquipment = async (id) => { await wait(); equipment = equipment.filter((e) => e.id !== id); emit(); };

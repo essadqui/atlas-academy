@@ -373,7 +373,92 @@ const lessons_report = {
   }
 };
 
-export const TOOLS = { find_students, get_student_profile, list_classes, payments_summary, unpaid_students, attendance_report, exam_results_report, lessons_report, exercise_status, registrations_trend };
+/* ---------------------------------------------------------------- marketing + centre management */
+const SOURCES = ['facebook', 'instagram', 'tiktok', 'whatsapp', 'google', 'walk_in', 'referral', 'flyers', 'website', 'placement_test', 'other'];
+
+const marketing_report = {
+  roles: ['admin', 'staff'],
+  source: 'Leads, Campaigns',
+  description: 'Marketing results over a period (default last 90 days): number of leads, how many enrolled, conversion rate, average days to enrol, results by lead source and by campaign, follow-ups overdue or due today. Campaign spend and cost per lead/enrolled student are only present for admins. Use it for "which channel brings the most students?", "how is the Instagram campaign doing?".',
+  parameters: { type: 'OBJECT', properties: { from: { type: 'STRING', description: 'YYYY-MM-DD' }, to: { type: 'STRING', description: 'YYYY-MM-DD' } } },
+  async run(db, a) {
+    const to = dateArg(a.to, todayMA()); const from = dateArg(a.from, addDays(to, -89));
+    if (from > to) throw new ToolError('from must be before to');
+    const { data, error } = await db.rpc('marketing_report', { p_from: from, p_to: to });
+    if (error) throw error;
+    return { data: { ...data, note: data.totals.leads ? 'Conversion = leads created in the period that are now enrolled.' : 'No leads were recorded in this period, so no analysis is possible.' }, rows: data.totals.leads };
+  }
+};
+
+const leads_followups = {
+  roles: ['admin', 'staff'],
+  source: 'Leads',
+  description: 'Open leads (new, contacted, trial) that need a follow-up: overdue, due today, or with no follow-up date set. Use for "who should we call today?".',
+  parameters: { type: 'OBJECT', properties: { limit: { type: 'INTEGER', description: 'max rows, default 20, max 40' } } },
+  async run(db, a) {
+    const limit = intArg(a.limit, 20, 1, 40); const today = todayMA();
+    const { rows } = await all(() => db.from('leads').select('full_name,phone,language,level,source,status,next_follow_up,created_at,notes').in('status', ['new', 'contacted', 'trial']).order('next_follow_up', { ascending: true, nullsFirst: false }));
+    const mk = (r) => ({ name: r.full_name, phone: r.phone, interest: [r.language, r.level].filter(Boolean).join(' ') || null, source: r.source, status: r.status, follow_up: r.next_follow_up, days_since_created: Math.floor((Date.parse(today) - Date.parse(r.created_at.slice(0, 10))) / 86400000), notes: r.notes ? String(r.notes).slice(0, 120) : null });
+    const overdue = rows.filter((r) => r.next_follow_up && r.next_follow_up < today);
+    const dueToday = rows.filter((r) => r.next_follow_up === today);
+    const noDate = rows.filter((r) => !r.next_follow_up);
+    return { data: {
+      open_leads_total: rows.length, overdue_count: overdue.length, due_today_count: dueToday.length, no_follow_up_date_count: noDate.length,
+      overdue: overdue.slice(0, limit).map(mk), due_today: dueToday.slice(0, limit).map(mk), no_follow_up_date: noDate.slice(0, 10).map(mk)
+    }, rows: rows.length };
+  }
+};
+
+const tasks_report = {
+  roles: ['admin', 'staff'],
+  source: 'Staff tasks',
+  description: 'Staff to-do list: open tasks with owner, priority and due date, overdue tasks, and tasks done recently. Also equipment that needs repair or a check.',
+  parameters: { type: 'OBJECT', properties: { owner: { type: 'STRING', description: 'part of the owner name' } } },
+  async run(db, a) {
+    const today = todayMA(); const owner = textArg(a.owner).toLowerCase();
+    const [t, eq] = await Promise.all([
+      all(() => db.from('tasks').select('title,owner,due_date,priority,status,done_at,details').order('due_date', { ascending: true, nullsFirst: false })),
+      all(() => db.from('equipment_items').select('name,room,quantity,condition,next_check'))
+    ]);
+    const rows = t.rows.filter((r) => !owner || (r.owner || '').toLowerCase().includes(owner));
+    const open = rows.filter((r) => r.status === 'open');
+    const mk = (r) => ({ title: r.title, owner: r.owner, due: r.due_date, priority: r.priority, details: r.details ? String(r.details).slice(0, 120) : null });
+    const since = addDays(today, -14);
+    return { data: {
+      open_count: open.length, overdue: limited(open.filter((r) => r.due_date && r.due_date < today).map(mk), 20), open: limited(open.map(mk), 30),
+      done_last_14_days: rows.filter((r) => r.status === 'done' && r.done_at && r.done_at.slice(0, 10) >= since).length,
+      equipment_needing_attention: eq.rows.filter((e) => e.condition === 'needs_repair' || e.condition === 'broken' || (e.next_check && e.next_check <= today)).map((e) => ({ item: e.name, room: e.room, quantity: e.quantity, condition: e.condition, next_check: e.next_check }))
+    }, rows: rows.length };
+  }
+};
+
+const finance_report = {
+  roles: ['admin'],
+  source: 'Payments, Expenses',
+  description: 'ADMIN ONLY. Money in vs money out per month (cash basis: payments received vs expenses paid), profit, and expenses by category for a month. Also teacher payroll for the month: hours taught, amount due and whether paid. Use for "what was our profit last month?", "how much do we owe teachers?".',
+  parameters: { type: 'OBJECT', properties: { month: { type: 'STRING', description: 'YYYY-MM for the breakdown and payroll, default current month' }, months: { type: 'INTEGER', description: 'months of history, default 6, max 24' } } },
+  async run(db, a) {
+    const cur = todayMA().slice(0, 7);
+    const month = a.month ? String(a.month) : cur;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new ToolError('invalid_month: use YYYY-MM');
+    const months = intArg(a.months, 6, 1, 24);
+    const first = month + '-01'; const [y, m] = month.split('-').map(Number); const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+    const [hist, br, pay] = await Promise.all([db.rpc('finance_monthly', { p_months: months }), db.rpc('finance_breakdown', { p_from: first, p_to: last }), db.rpc('payroll_overview', { p_month: first })]);
+    for (const r of [hist, br, pay]) if (r.error) throw r.error;
+    const num = (v) => Math.round(Number(v) * 100) / 100;
+    const sel = hist.data.find((r) => r.month.slice(0, 7) === month);
+    return { data: {
+      note: 'Cash basis: income = payments received in the month; expenses = amounts recorded as spent in the month.',
+      history: hist.data.map((r) => ({ month: r.month.slice(0, 7), income: num(r.income), expenses: num(r.expenses), profit: num(r.profit) })),
+      month, month_totals: sel ? { income: num(sel.income), expenses: num(sel.expenses), profit: num(sel.profit) } : 'month is outside the history window',
+      expenses_by_category: br.data.map((r) => ({ category: r.category, total: num(r.total) })),
+      payroll: pay.data.filter((r) => Number(r.lessons) > 0 || r.paid).map((r) => ({ teacher: r.full_name, lessons_logged: r.lessons, hours: num(r.hours), hourly_rate: num(r.hourly_rate), amount_due: num(r.amount), paid: r.paid })),
+      payroll_note: 'Hours come from lessons logged in the Lessons page; unlogged lessons are not counted.'
+    }, rows: hist.data.length };
+  }
+};
+
+export const TOOLS = { find_students, get_student_profile, list_classes, payments_summary, unpaid_students, attendance_report, exam_results_report, lessons_report, exercise_status, registrations_trend, marketing_report, leads_followups, tasks_report, finance_report };
 
 export const toolsFor = (role) => Object.entries(TOOLS).filter(([, t]) => t.roles.includes(role)).map(([name, t]) => ({ name, ...t }));
 

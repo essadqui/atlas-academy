@@ -232,3 +232,62 @@ export const updateExam = async (id, e) => must(await supabase.from('exams').upd
 export const deleteExam = async (id) => { const { error } = await supabase.from('exams').delete().eq('id', id); if (error) throw error; };
 export const examRoster = async (examId) => must(await supabase.rpc('exam_roster', { p_exam: examId }));
 export const saveExamResults = async (examId, rows) => must(await supabase.rpc('save_exam_results', { p_exam: examId, p_rows: rows }));
+
+/* ------------------------------ marketing ------------------------------ */
+const clean = (v) => (typeof v === 'string' ? (v.trim() || null) : v ?? null);
+const leadRow = (f) => ({ full_name: String(f.full_name || '').trim(), phone: clean(f.phone), language: f.language || null, level: f.level || null, source: f.source || 'other', status: f.status || 'new', campaign_id: f.campaign_id || null, notes: clean(f.notes), lost_reason: clean(f.lost_reason), next_follow_up: f.next_follow_up || null });
+export const listLeads = async () => must(await supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(1000));
+export const saveLead = async (id, f) => (id
+  ? must(await supabase.from('leads').update(leadRow(f)).eq('id', id).select('id').single())
+  : must(await supabase.from('leads').insert(leadRow(f)).select('id').single()));
+export const deleteLead = async (id) => { const { error } = await supabase.from('leads').delete().eq('id', id); if (error) throw error; };
+export const listLeadNotes = async (leadId) => must(await supabase.from('lead_notes').select('id,kind,note,created_at').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(50));
+export const addLeadNote = async (leadId, kind, note) => must(await supabase.from('lead_notes').insert({ lead_id: leadId, kind, note: String(note).trim() }).select('id').single());
+
+const campRow = (f) => ({ name: String(f.name || '').trim(), channel: f.channel, start_date: f.start_date, end_date: f.end_date || null, budget_planned: Number(f.budget_planned) || 0, goal: clean(f.goal), status: f.status || 'planned', notes: clean(f.notes) });
+export const listCampaigns = async () => must(await supabase.from('campaigns').select('*').order('start_date', { ascending: false }).limit(300));
+export const saveCampaign = async (id, f) => (id
+  ? must(await supabase.from('campaigns').update(campRow(f)).eq('id', id).select('id').single())
+  : must(await supabase.from('campaigns').insert(campRow(f)).select('id').single()));
+export const deleteCampaign = async (id) => { const { error } = await supabase.from('campaigns').delete().eq('id', id); if (error) throw error; };
+export const marketingReport = async (from, to) => must(await supabase.rpc('marketing_report', { p_from: from, p_to: to }));
+
+export const listPlans = async () => must(await supabase.from('marketing_plans').select('id,title,period_month,language,content,created_at').order('created_at', { ascending: false }).limit(20));
+export const deletePlan = async (id) => { const { error } = await supabase.from('marketing_plans').delete().eq('id', id); if (error) throw error; };
+export async function generatePlan(p) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch('/api/marketing-plan', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data.session?.access_token || '') },
+    body: JSON.stringify(p)
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status, reason: json.reason });
+  return json;
+}
+
+/* ------------------------------ centre management ------------------------------ */
+export const financeMonthly = async (n = 12) => must(await supabase.rpc('finance_monthly', { p_months: n }));
+export const financeBreakdown = async (from, to) => must(await supabase.rpc('finance_breakdown', { p_from: from, p_to: to }));
+export const listExpenses = async (from, to) => must(await supabase.from('expenses').select('*').gte('spent_on', from).lte('spent_on', to).order('spent_on', { ascending: false }).limit(500));
+export const saveExpense = async (f) => must(await supabase.from('expenses').insert({ spent_on: f.spent_on, category: f.category, amount: Number(f.amount), description: clean(f.description), campaign_id: f.campaign_id || null }).select('id').single());
+export const deleteExpense = async (id) => { const { error } = await supabase.from('expenses').delete().eq('id', id); if (error) throw error; };
+
+export const payrollOverview = async (month) => must(await supabase.rpc('payroll_overview', { p_month: month }));
+export const setTeacherRate = async (teacherId, rate) => must(await supabase.from('teacher_rates').upsert({ teacher_id: teacherId, hourly_rate: Number(rate) || 0, updated_at: new Date().toISOString() }, { onConflict: 'teacher_id' }).select('teacher_id').single());
+export const payTeacher = async (teacherId, month) => must(await supabase.rpc('pay_teacher', { p_teacher: teacherId, p_month: month }));
+
+const taskRow = (f) => ({ title: String(f.title || '').trim(), details: clean(f.details), owner: clean(f.owner), due_date: f.due_date || null, priority: f.priority || 'normal', status: f.status || 'open' });
+export const listTasks = async () => must(await supabase.from('tasks').select('*').order('status', { ascending: false }).order('due_date', { ascending: true, nullsFirst: false }).limit(500));
+export const saveTask = async (id, f) => (id
+  ? must(await supabase.from('tasks').update(taskRow(f)).eq('id', id).select('id').single())
+  : must(await supabase.from('tasks').insert(taskRow(f)).select('id').single()));
+export const setTaskStatus = async (id, status) => must(await supabase.from('tasks').update({ status }).eq('id', id).select('id').single());
+export const deleteTask = async (id) => { const { error } = await supabase.from('tasks').delete().eq('id', id); if (error) throw error; };
+
+const eqRow = (f) => ({ name: String(f.name || '').trim(), category: f.category || 'other', room: f.room ? Number(f.room) : null, quantity: Math.max(1, Math.floor(Number(f.quantity) || 1)), condition: f.condition || 'good', next_check: f.next_check || null, notes: clean(f.notes) });
+export const listEquipment = async () => must(await supabase.from('equipment_items').select('*').order('name').limit(1000));
+export const saveEquipment = async (id, f) => (id
+  ? must(await supabase.from('equipment_items').update(eqRow(f)).eq('id', id).select('id').single())
+  : must(await supabase.from('equipment_items').insert(eqRow(f)).select('id').single()));
+export const deleteEquipment = async (id) => { const { error } = await supabase.from('equipment_items').delete().eq('id', id); if (error) throw error; };

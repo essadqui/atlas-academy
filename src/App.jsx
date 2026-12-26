@@ -20,6 +20,8 @@ import Attendance from './components/Attendance';
 import Lessons from './components/Lessons';
 import Exams from './components/Exams';
 import Assistant from './components/Assistant';
+import Marketing from './components/Marketing';
+import Management from './components/Management';
 import ExercisePage from './components/ExercisePage';
 import PlacementTest from './components/PlacementTest';
 import { useLang } from './lib/lang';
@@ -59,7 +61,7 @@ function Routes() {
   }
   return (
     <AdminShell path={path} go={go}>
-      {path === '/attendance' ? <Attendance /> : path === '/lessons' ? <Lessons go={go} /> : path === '/exams' ? <Exams /> : path === '/assistant' ? <Assistant go={go} /> : path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
+      {path === '/marketing' ? <Marketing /> : path === '/management' ? <Management /> : path === '/attendance' ? <Attendance /> : path === '/lessons' ? <Lessons go={go} /> : path === '/exams' ? <Exams /> : path === '/assistant' ? <Assistant go={go} /> : path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
     </AdminShell>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const KNOWN = ['/', '/timetable', '/test', '/students', '/payments', '/reports', '/classes', '/teachers', '/settings', '/exercises', '/attendance', '/lessons', '/exams', '/assistant'];
+const KNOWN = ['/', '/timetable', '/test', '/students', '/payments', '/reports', '/classes', '/teachers', '/settings', '/exercises', '/attendance', '/lessons', '/exams', '/assistant', '/marketing', '/management'];
 const STUDENT_LINK = /^\/e\/[A-Za-z0-9_-]{8,64}$/;
 const read = () => {
   const p = window.location.pathname.replace(/(.)\/$/, '$1');

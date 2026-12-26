@@ -8,6 +8,9 @@
     "api/placement-finish.js": {
       "maxDuration": 30
     },
+    "api/marketing-plan.js": {
+      "maxDuration": 60
+    },
     "api/assistant.js": {
       "maxDuration": 60
     },

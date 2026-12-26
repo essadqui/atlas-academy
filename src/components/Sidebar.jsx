@@ -1,11 +1,11 @@
-import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, Bot, CreditCard, Users, BarChart3, Settings, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, Bot, CreditCard, Users, BarChart3, Megaphone, Briefcase, Settings, X, LogOut } from 'lucide-react';
 import CenterLogo from './CenterLogo';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
 
-const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, CreditCard, Users, BarChart3, Bot, Settings];
-const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/exercises', '/attendance', '/lessons', '/exams', '/payments', '/teachers', '/reports', '/assistant', '/settings'];
+const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, CreditCard, Users, BarChart3, Megaphone, Briefcase, Bot, Settings];
+const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/exercises', '/attendance', '/lessons', '/exams', '/payments', '/teachers', '/reports', '/marketing', '/management', '/assistant', '/settings'];
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();
