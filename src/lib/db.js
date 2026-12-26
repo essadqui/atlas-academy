@@ -187,3 +187,39 @@ async function callExercisesApi(action, payload = {}) {
 export const exercisesStatus = () => callExercisesApi('status');
 export const generateExercise = (course, weekStart, overwrite = false, topic = '') => callExercisesApi('generate', { course, weekStart, overwrite, topic });
 export const sendExercise = (exerciseId) => callExercisesApi('send', { exerciseId });
+
+/* ------------------------------ attendance ------------------------------ */
+export const attendanceRoster = async (sessionId, date) => must(await supabase.rpc('attendance_roster', { p_session: sessionId, p_date: date }));
+export const saveAttendance = async (sessionId, date, rows) => must(await supabase.rpc('save_attendance', { p_session: sessionId, p_date: date, p_rows: rows }));
+export const attendanceOverview = async (sessionId) => must(await supabase.rpc('attendance_overview', { p_session: sessionId, p_limit: 40 }));
+
+/* ------------------------------ MAAMOURA AI assistant ------------------------------ */
+export async function assistantAsk(message, conversationId = null) {
+  const { data } = await supabase.auth.getSession();
+  const res = await fetch('/api/assistant', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (data.session?.access_token || '') },
+    body: JSON.stringify({ message, conversationId })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_error'), { status: res.status, reason: json.reason, detail: json.detail, conversationId: json.conversationId });
+  return json;
+}
+export const listConversations = async () => must(await supabase.from('ai_conversations').select('id,title,updated_at').order('updated_at', { ascending: false }).limit(40));
+export const getConversation = async (id) => must(await supabase.from('ai_messages').select('id,role,content,sources,created_at').eq('conversation_id', id).order('created_at'));
+export const deleteConversation = async (id) => { const { error } = await supabase.from('ai_conversations').delete().eq('id', id); if (error) throw error; };
+
+/* ------------------------------ lesson log ------------------------------ */
+export const listLessons = async (sessionId) => must(await supabase.from('lesson_logs').select('id,lesson_date,topic,content,homework').eq('session_id', sessionId).order('lesson_date', { ascending: false }).limit(40));
+export const saveLesson = async (sessionId, date, f) => must(await supabase.from('lesson_logs').upsert(
+  { session_id: sessionId, lesson_date: date, topic: f.topic, content: f.content || null, homework: f.homework || null },
+  { onConflict: 'session_id,lesson_date' }).select('id').single());
+export const deleteLesson = async (id) => { const { error } = await supabase.from('lesson_logs').delete().eq('id', id); if (error) throw error; };
+
+/* ------------------------------ exams ------------------------------ */
+export const listExams = async (sessionId) => must(await supabase.rpc('exam_overview', { p_session: sessionId }));
+export const createExam = async (e) => must(await supabase.from('exams').insert({ session_id: e.session_id, title: e.title, kind: e.kind, exam_date: e.exam_date, max_score: e.max_score }).select('id').single());
+export const updateExam = async (id, e) => must(await supabase.from('exams').update({ title: e.title, kind: e.kind, exam_date: e.exam_date, max_score: e.max_score }).eq('id', id).select('id').single());
+export const deleteExam = async (id) => { const { error } = await supabase.from('exams').delete().eq('id', id); if (error) throw error; };
+export const examRoster = async (examId) => must(await supabase.rpc('exam_roster', { p_exam: examId }));
+export const saveExamResults = async (examId, rows) => must(await supabase.rpc('save_exam_results', { p_exam: examId, p_rows: rows }));

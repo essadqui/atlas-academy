@@ -141,3 +141,25 @@ The bell in the top bar shows how many student answers are waiting for a grade (
 
 Run `supabase/migration-006-center-logo.sql` once. Then **Settings → Centre profile → Upload logo** (admins only).
 The logo is resized to 256 px and shown in the menu, the login page, the public level test and as the browser-tab icon.
+
+## Attendance (migration 007)
+
+Run `supabase/migration-007-attendance.sql` once. Then **Attendance** in the menu: choose a class and a date (only days the class actually meets, never the future), mark Present / Late / Absent, and save. Teachers see only their own classes. The AI assistant reads this data.
+
+## MAAMOURA AI assistant (migration 008) – read-only
+
+Run `supabase/migration-008-ai-assistant.sql` once (after 007). Then upload the `api` folder, `src` and `vercel.json` to GitHub.
+
+- Needs `GEMINI_API_KEY` and `VITE_SUPABASE_ANON_KEY` in Vercel (already used elsewhere). It does **not** use the service-role key: the assistant runs with the signed-in user's own permissions, so a teacher can never read payments or other teachers' classes.
+- It can only look things up (students, payments, unpaid fees, classes, attendance, exercise status, registrations). It cannot change data, send WhatsApp messages or run SQL. Money totals are computed by code, not by the AI.
+- Each tool call is recorded in `ai_action_log` (append-only, readable by admins only).
+- Optional `ASSISTANT_DAILY_LIMIT` (default 60 messages per user per 24 hours).
+- If it shows an error banner, the banner says what to fix (key, quota, missing table, missing upload).
+
+## Lesson log and exams (migration 009)
+
+Run `supabase/migration-009-lessons-exams.sql` once (after 007 and 008), then upload `src`, `api`, `supabase`.
+
+- **Lessons** page: for each class and class date, write the topic, what was covered and the homework. Teachers see only their own classes. When the weekly exercise is generated, the lessons of the last 3 weeks are sent to the AI so the exercise practises what was really taught (a focus typed by the teacher still takes priority).
+- **Exams** page: create an exam for a class (type, date, maximum score), then enter each student's score or mark them absent. A score can never exceed the maximum; the database refuses it too.
+- The AI assistant can now answer questions about exam results (averages, best/lowest, students below 50%, students whose last result dropped) and about what each class studied.

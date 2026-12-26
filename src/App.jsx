@@ -16,6 +16,10 @@ import Classes from './components/Classes';
 import Teachers from './components/Teachers';
 import Settings from './components/Settings';
 import Exercises from './components/Exercises';
+import Attendance from './components/Attendance';
+import Lessons from './components/Lessons';
+import Exams from './components/Exams';
+import Assistant from './components/Assistant';
 import ExercisePage from './components/ExercisePage';
 import PlacementTest from './components/PlacementTest';
 import { useLang } from './lib/lang';
@@ -49,10 +53,13 @@ function Routes() {
   // Private: dashboard + timetable (and all financial KPIs) require a staff session
   if (loading) return <Splash />;
   if (!isStaff) return <Login go={go} />;
-  if (isTeacher) return <AdminShell path="/exercises" go={go}><Exercises /></AdminShell>;   // teachers only get their exercises
+  if (isTeacher) {   // teachers only get their exercises, attendance and the assistant
+    const tp = ['/attendance', '/lessons', '/exams', '/assistant'].includes(path) ? path : '/exercises';
+    return <AdminShell path={tp} go={go}>{tp === '/attendance' ? <Attendance /> : tp === '/lessons' ? <Lessons go={go} /> : tp === '/exams' ? <Exams /> : tp === '/assistant' ? <Assistant go={go} /> : <Exercises />}</AdminShell>;
+  }
   return (
     <AdminShell path={path} go={go}>
-      {path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
+      {path === '/attendance' ? <Attendance /> : path === '/lessons' ? <Lessons go={go} /> : path === '/exams' ? <Exams /> : path === '/assistant' ? <Assistant go={go} /> : path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
     </AdminShell>
   );
 }

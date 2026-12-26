@@ -44,9 +44,18 @@ export async function generateForCourse(db, course, weekStart, { overwrite = fal
 
   const prev = await db.from('exercises').select('title').eq('course_title', course.courseTitle).eq('track', course.track)
     .order('week_start', { ascending: false }).limit(3);
+  // what was actually taught in the last 3 weeks in this course (lesson log); optional – older databases may not have the table yet
+  let recentLessons = [];
+  if (course.sessionIds?.length) {
+    const since = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+    const ls = await db.from('lesson_logs').select('lesson_date,topic,content,homework').in('session_id', course.sessionIds)
+      .gte('lesson_date', since).order('lesson_date', { ascending: false }).limit(8);
+    if (!ls.error) recentLessons = ls.data || [];
+  }
   const content = await generateExerciseContent({
     track: course.track, level: course.level, courseTitle: course.courseTitle, weekStart,
     previousTitles: (prev.data || []).map((x) => x.title),
+    recentLessons,
     topic: String(topic || '').replace(/\s+/g, ' ').trim().slice(0, 300)
   });
   const row = { title: content.title, body: content.body, answer_key: content.answerKey, generated_by: 'ai' };

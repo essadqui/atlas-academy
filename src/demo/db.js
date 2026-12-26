@@ -301,3 +301,96 @@ export const getExerciseByToken = async (token) => {
   deliveries = deliveries.map((x) => (x.id === d.id ? { ...x, opened_at: x.opened_at || new Date().toISOString() } : x));
   return { title: e.title, body: e.body, course_title: e.course_title, track: e.track, level: e.level, week_start: e.week_start, student_name: s ? s.full_name.split(' ')[0] : '', submission: subOf(d.id) };
 };
+
+/* ------------------------------ attendance ------------------------------ */
+let attendance = [];   // { session_id, student_id, class_date, status, note }
+const todayISO = () => new Date().toISOString().slice(0, 10);
+export const attendanceRoster = async (sessionId, date) => {
+  await wait();
+  return students.filter((s) => s.session_id === sessionId && s.status !== 'inactive').sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .map((s) => { const a = attendance.find((x) => x.session_id === sessionId && x.student_id === s.id && x.class_date === date); return { student_id: s.id, full_name: s.full_name, status: a?.status || null, note: a?.note || null }; });
+};
+export const saveAttendance = async (sessionId, date, rows) => {
+  await wait();
+  const ses = sessions.find((s) => s.id === sessionId);
+  if (!ses) throw new Error('class_not_found');
+  if (date > todayISO()) throw new Error('future_date');
+  if ((new Date(date + 'T12:00:00').getDay() + 6) % 7 !== ses.day) throw new Error('wrong_weekday');
+  let n = 0;
+  rows.forEach((r) => {
+    attendance = attendance.filter((x) => !(x.session_id === sessionId && x.student_id === r.student_id && x.class_date === date));
+    if (r.status) { attendance.push({ session_id: sessionId, student_id: r.student_id, class_date: date, status: r.status, note: r.note || null }); n++; }
+  });
+  emit(); return n;
+};
+export const attendanceOverview = async (sessionId) => {
+  await wait();
+  const dates = [...new Set(attendance.filter((a) => a.session_id === sessionId).map((a) => a.class_date))].sort().reverse();
+  return dates.map((d) => { const r = attendance.filter((a) => a.session_id === sessionId && a.class_date === d); return { class_date: d, present: r.filter((x) => x.status === 'present').length, absent: r.filter((x) => x.status === 'absent').length, late: r.filter((x) => x.status === 'late').length }; });
+};
+
+/* ------------------------------ MAAMOURA AI assistant (demo) ------------------------------ */
+let convs = []; let convMsgs = {};
+export async function assistantAsk(message, conversationId = null) {
+  await new Promise((r) => setTimeout(r, 700));
+  let id = conversationId;
+  if (!id) { id = 'c' + (convs.length + 1); convs.unshift({ id, title: message.slice(0, 80), updated_at: new Date().toISOString() }); convMsgs[id] = []; }
+  const unpaid = students.filter((s) => s.status !== 'inactive' && Number(s.tuition_fee) > 0).length;
+  const reply = 'This is the demo version, so I answer from sample data only. In the live app MAAMOURA AI reads your real students, payments, attendance and classes.\n\n- Students with a fee in this demo: **' + unpaid + '**';
+  const sources = [{ tool: 'find_students', label: 'Students', rows: students.length, args: {} }];
+  convMsgs[id].push({ id: 'u' + Date.now(), role: 'user', content: message, sources: [], created_at: new Date().toISOString() }, { id: 'a' + Date.now(), role: 'assistant', content: reply, sources, created_at: new Date().toISOString() });
+  convs = convs.map((c) => (c.id === id ? { ...c, updated_at: new Date().toISOString() } : c));
+  emit();
+  return { conversationId: id, title: message.slice(0, 80), reply, sources };
+}
+export const listConversations = async () => { await wait(); return convs.map((c) => ({ ...c })); };
+export const getConversation = async (id) => { await wait(); return (convMsgs[id] || []).map((m) => ({ ...m })); };
+export const deleteConversation = async (id) => { await wait(); convs = convs.filter((c) => c.id !== id); delete convMsgs[id]; emit(); };
+
+/* ------------------------------ lesson log (demo) ------------------------------ */
+let lessons = [];
+export const listLessons = async (sessionId) => { await wait(); return lessons.filter((l) => l.session_id === sessionId).sort((a, b) => b.lesson_date.localeCompare(a.lesson_date)).map((l) => ({ ...l })); };
+export const saveLesson = async (sessionId, date, f) => {
+  await wait();
+  const ses = sessions.find((s) => s.id === sessionId);
+  if (!ses) throw new Error('class_not_found');
+  if (date > todayISO()) throw new Error('future_date');
+  if ((new Date(date + 'T12:00:00').getDay() + 6) % 7 !== ses.day) throw new Error('wrong_weekday');
+  const row = { id: 'l' + Date.now(), session_id: sessionId, lesson_date: date, topic: f.topic, content: f.content || null, homework: f.homework || null };
+  lessons = [...lessons.filter((l) => !(l.session_id === sessionId && l.lesson_date === date)), row];
+  emit(); return { id: row.id };
+};
+export const deleteLesson = async (id) => { await wait(); lessons = lessons.filter((l) => l.id !== id); emit(); };
+
+/* ------------------------------ exams (demo) ------------------------------ */
+let exams = []; let examResults = [];   // results: { exam_id, student_id, score, absent, note }
+const examRow = (e) => { const r = examResults.filter((x) => x.exam_id === e.id); const sc = r.filter((x) => !x.absent && x.score != null); const ses = sessions.find((s) => s.id === e.session_id);
+  return { ...e, session_title: ses?.title || '', entered: r.length, absent: r.filter((x) => x.absent).length, average: sc.length ? Math.round(sc.reduce((p, c) => p + Number(c.score), 0) / sc.length * 100) / 100 : null }; };
+export const listExams = async (sessionId) => { await wait(); return exams.filter((e) => e.session_id === sessionId).sort((a, b) => b.exam_date.localeCompare(a.exam_date)).map(examRow); };
+export const createExam = async (e) => { await wait(); const row = { id: 'x' + Date.now(), session_id: e.session_id, title: e.title, kind: e.kind, exam_date: e.exam_date, max_score: Number(e.max_score) }; exams.push(row); emit(); return { id: row.id }; };
+export const updateExam = async (id, e) => {
+  await wait();
+  if (examResults.some((r) => r.exam_id === id && r.score != null && Number(r.score) > Number(e.max_score))) throw new Error('score_too_high');
+  exams = exams.map((x) => (x.id === id ? { ...x, title: e.title, kind: e.kind, exam_date: e.exam_date, max_score: Number(e.max_score) } : x)); emit(); return { id };
+};
+export const deleteExam = async (id) => { await wait(); exams = exams.filter((x) => x.id !== id); examResults = examResults.filter((r) => r.exam_id !== id); emit(); };
+export const examRoster = async (examId) => {
+  await wait();
+  const e = exams.find((x) => x.id === examId); if (!e) return [];
+  return students.filter((s) => s.session_id === e.session_id && s.status !== 'inactive').sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .map((s) => { const r = examResults.find((x) => x.exam_id === examId && x.student_id === s.id); return { student_id: s.id, full_name: s.full_name, score: r?.score ?? null, absent: Boolean(r?.absent), note: r?.note || null }; });
+};
+export const saveExamResults = async (examId, rows) => {
+  await wait();
+  const e = exams.find((x) => x.id === examId); if (!e) throw new Error('exam_not_found');
+  let n = 0; const next = [];
+  rows.forEach((r) => {
+    const raw = String(r.score ?? '').trim();
+    if (raw && !/^[0-9]+([.,][0-9]{1,2})?$/.test(raw)) throw new Error('invalid_score');
+    const score = raw && !r.absent ? Number(raw.replace(',', '.')) : null;
+    if (score != null && score > e.max_score) throw new Error('score_too_high');
+    if (score != null || r.absent) { next.push({ exam_id: examId, student_id: r.student_id, score, absent: Boolean(r.absent), note: r.note || null }); n++; }
+  });
+  examResults = [...examResults.filter((x) => x.exam_id !== examId || !rows.some((r) => r.student_id === x.student_id)), ...next];
+  emit(); return n;
+};
