@@ -5,8 +5,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/grade-placement.js": {
+    "api/placement-finish.js": {
       "maxDuration": 30
+    },
+    "api/assistant.js": {
+      "maxDuration": 60
     },
     "api/exercises.js": {
       "maxDuration": 60
