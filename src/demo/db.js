@@ -624,3 +624,22 @@ export const removePlacementAudio = async () => {};
 export const getPlacementSettings = async (language) => { await wait(); return { config: { ...cfgOf(language) }, thresholds: thOf(language).map((x) => ({ ...x })) }; };
 export const savePlacementSettings = async (language, config, thresholds) => { await wait(); placeCfg[language] = { ...cfgOf(language), ...config }; placeTh[language] = thresholds.map((x) => ({ ...x })); emit(); };
 export const deletePlacementResult = async (id) => { await wait(); const i = placementDemo.findIndex((r) => r.id === id); if (i >= 0) placementDemo.splice(i, 1); emit(); };
+
+/* ------------------------------ student progression page (demo) ------------------------------ */
+export const studentProgress = async (id) => {
+  await wait();
+  const s = students.find((x) => x.id === id);
+  if (!s) throw new Error('not_found');
+  const ex = [['Quiz 1', 'quiz', 40, 14, 20, 62], ['Midterm', 'midterm', 25, 12, 20, 58], ['Quiz 2', 'quiz', 12, 16, 20, 66], ['Final', 'final', 3, 17, 20, 64]];
+  return {
+    student: { id: s.id, full_name: s.full_name, language: s.language, level: s.level, track: s.track, status: s.status, registered_at: s.registered_at, phone: s.phone },
+    class: { title: s.track, teacher: 'Karim Benali', level: s.level, day: 0, start_min: 1110, dur_min: 90 },
+    levels: [{ level: 'A1', date: mdate(120) }, { level: s.level || 'A2', date: mdate(40) }],
+    attendance: { present: 14, late: 2, absent: 3, total: 19, months: [{ month: ymd(-60).slice(0, 7), present: 5, late: 1, absent: 2 }, { month: ymd(-30).slice(0, 7), present: 5, late: 1, absent: 0 }, { month: ymd(0).slice(0, 7), present: 4, late: 0, absent: 1 }], recent: [{ date: ymd(-2), status: 'present' }, { date: ymd(-9), status: 'late', note: null }, { date: ymd(-16), status: 'absent' }, { date: ymd(-23), status: 'present' }] },
+    exams: ex.map((e, i) => ({ exam_id: 'x' + i, title: e[0], kind: e[1], date: ymd(-e[2]), max: e[4], score: e[3], absent: false, pct: Math.round(e[3] / e[4] * 100), class_avg_pct: e[5] })),
+    exercises: [{ title: 'Weekly exercise 1', week: ymd(-14), sent_at: mdate(14), submitted_at: mdate(12), score: 15, feedback: 'Good work. Check the past tense.', graded: true }, { title: 'Weekly exercise 2', week: ymd(-7), sent_at: mdate(7), submitted_at: null, score: null, feedback: null, graded: false }],
+    staff_view: true,
+    placement: [{ id: 'pp', date: s.registered_at, level: s.level || 'A2', mcq: 64, writing: 55 }],
+    payments: { fee: Number(s.tuition_fee) || 0, paid: 0, due_date: null, recent: [] }
+  };
+};

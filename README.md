@@ -213,3 +213,13 @@ A page for teachers, office staff and the admin (menu: **Test builder**, route `
 * Accuracy: a computer simulation (not real students) found the exact level for about 7 in 10 students with 3 questions per level and about 9 in 10 with 6. Write at least twice as many questions as each test uses, then check the Marketing, Test results tab and adjust.
 * Test results now also show the listening score, the score per level and, for wrong answers, what the student chose and the right answer. Office staff and admin can delete a result (for example your own trial).
 * Upload `src`, `api`, `supabase`, `vercel.json` and `README.md` together.
+
+## Student progression page (migration 015)
+
+Click a student's name (Students page, or the attendance sheet for teachers) to open `/student/<id>`.
+
+* **Run `supabase/migration-015-student-progress.sql` once** in the Supabase SQL Editor. It starts recording each student's level changes (existing students count from their registration date) and adds the function that builds the page.
+* Shows: level journey, placement tests (admin and office staff only), exam marks as a chart next to the class average, attendance by month, weekly exercises with grades, and payments (admin and office staff only).
+* **Who sees what**: admin and office staff open any student. A teacher can only open students of their own classes, and never sees phone, payments or placement tests. This is enforced in the database, not only in the screen.
+* **Print progress report** makes a one-page sheet for the parents (no phone, no money). **Send on WhatsApp** (staff only) opens a ready message with the main figures.
+* Upload `src`, `supabase` and `README.md`.

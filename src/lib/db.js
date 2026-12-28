@@ -338,3 +338,6 @@ export async function savePlacementSettings(language, config, thresholds) {
   must(await supabase.from('placement_thresholds').upsert(thresholds.map((x) => ({ language, level: x.level, min_pct: x.min_pct }))));
 }
 export const deletePlacementResult = async (id) => must(await supabase.from('placement_results').delete().eq('id', id));
+
+/* ------------------------------ student progression page ------------------------------ */
+export const studentProgress = async (id) => must(await supabase.rpc('student_progress', { p_student: id }));

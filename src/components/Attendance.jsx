@@ -1,3 +1,4 @@
+import { navigate } from '../lib/router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Loader, ClipboardCheck, AlertTriangle, StickyNote } from 'lucide-react';
 import { Card, Skeleton, Select } from './ui';
@@ -98,7 +99,7 @@ export default function Attendance() {
                 {rows.map((r) => (
                   <li key={r.student_id} className="px-4 py-3 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{r.full_name}</span>
+                      <a href={'/student/' + r.student_id} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate('/student/' + r.student_id); }} className="min-w-0 flex-1 truncate text-sm font-medium hover:text-brand hover:underline">{r.full_name}</a>
                       <div className="flex items-center gap-1.5">
                         {STATES.map(([k, on, hover]) => (
                           <button key={k} onClick={() => mark(r.student_id, k)} aria-pressed={r.status === k} className={'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ' + (r.status === k ? on : 'border-line bg-white text-slate-600 ' + hover)}>{a[k]}</button>

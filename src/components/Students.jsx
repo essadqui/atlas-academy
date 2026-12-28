@@ -1,3 +1,4 @@
+import { navigate } from '../lib/router';
 import { useMemo, useState } from 'react';
 import { Search, UserPlus, Pencil, Trash2, ArrowUpRight, AlertTriangle, RefreshCw, X, Loader } from 'lucide-react';
 import { Card, StatusBadge, Skeleton, Select } from './ui';
@@ -129,7 +130,7 @@ export default function Students() {
                       <td className="px-5 py-3 sm:px-6">
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-brand">{s.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('')}</div>
-                          <div><div className="font-medium">{s.full_name}</div><div className="text-xs text-slate-500" dir="ltr">{s.phone}</div></div>
+                          <div><a href={'/student/' + s.id} onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); navigate('/student/' + s.id); }} className="font-medium hover:text-brand hover:underline">{s.full_name}</a><div className="text-xs text-slate-500" dir="ltr">{s.phone}</div></div>
                         </div>
                       </td>
                       <td className="px-5 py-3 sm:px-6"><span className="rounded-md border border-line bg-white px-2 py-1 text-xs font-medium">{s.track}</span></td>
