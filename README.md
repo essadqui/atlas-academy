@@ -232,3 +232,12 @@ Students open `https://<your-site>/me`, type the phone number they gave the cent
 * **WhatsApp template (needed)**: in Meta Business, create an **Authentication** message template named `student_login_code` (language French `fr`) with a "copy code" button, and wait for approval. If you use another name or language, set `WHATSAPP_OTP_TEMPLATE` and `WHATSAPP_OTP_LANG` in Vercel. `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_ID` are the same variables as for the weekly exercises. No new secret is needed.
 * Security: codes are stored hashed, valid 10 minutes, 5 tries, 3 codes per 15 minutes per number; unknown numbers get the same answer as known ones and nothing is sent. The session lasts 14 days and is signed with a key derived from the server-only service key. Students only ever see their own data (checked on the server).
 * The "Send on WhatsApp" message that staff send from a student's page now ends with the link to this page.
+
+## Student login with name and password (migration 017)
+
+The first page now has two tabs: **Staff** and **Student**. A student types their full name and the password the centre gave them and lands on their own progress page (`/me`).
+
+* **Run `supabase/migration-017-student-password.sql` once** (after 015 and 016). Upload `src`, `api`, `supabase`, `vercel.json`, `README.md` together.
+* **Create the password**: open the student's page (click the name in Students) and click **Student password**. A strong password such as `k7mp-x4n2` is generated and shown **once**; copy it or send it on WhatsApp. Only a bcrypt hash is stored, so nobody (not even you) can read it again. **Reset password** makes a new one and the old one stops working. Only admin and office staff can do this; teachers cannot.
+* Security: names are not secret, so the password is what protects the page. After 8 wrong tries for a name the name is locked for 15 minutes. Unknown names and wrong passwords get the same message. Inactive students cannot sign in. If two students have exactly the same name, the password decides who signs in. The session lasts 14 days.
+* The phone number + WhatsApp code login (migration 016) still exists on `/me` as a second way in, but it needs an approved WhatsApp template. The name + password way needs nothing from Meta.

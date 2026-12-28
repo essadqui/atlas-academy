@@ -658,3 +658,13 @@ export const studentMe = async (token, studentId) => {
   const p = await studentProgress(studentId || list[0].id);
   return { students: list, progress: { ...p, staff_view: false, self: true, student: { ...p.student, phone: null }, payments: { ...p.payments, recent: [] } } };
 };
+
+export const studentPasswordLogin = async (name, password) => {
+  await wait();
+  const st = students.find((x) => x.full_name.toLowerCase() === String(name).trim().toLowerCase());
+  if (!st || String(password).toLowerCase().replace(/[\s-]/g, '') !== 'demo2345') throw Object.assign(new Error('wrong_login'), { status: 401 });
+  return { token: 'demo-token', students: [{ id: st.id, full_name: st.full_name }] };
+};
+let demoPw = {};
+export const setStudentPassword = async (id) => { await wait(); demoPw[id] = new Date().toISOString(); return 'demo-2345'; };
+export const studentPasswordInfo = async (id) => { await wait(); return demoPw[id] || null; };

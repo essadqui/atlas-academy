@@ -10,11 +10,20 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default wrap(async (req, res) => {
   if (req.method !== 'POST') throw new HttpError(405, 'method_not_allowed');
-  const key = readSession(req);
+  const who = readSession(req);
   const body = parseBody(req);
   const db = adminClient();
-  const { data: students, error } = await db.rpc('students_of_phone', { p_key: key });
-  if (error) throw error;
+  let students;
+  if (who.sid) {            // signed in with name + password: only that student
+    const { data, error } = await db.from('students').select('id, full_name, status').eq('id', who.sid).maybeSingle();
+    if (error) throw error;
+    if (!data || data.status === 'inactive') throw new HttpError(401, 'unauthorized');
+    students = [{ id: data.id, full_name: data.full_name }];
+  } else {                  // signed in with phone + code: every student of that number
+    const { data, error } = await db.rpc('students_of_phone', { p_key: who.k });
+    if (error) throw error;
+    students = data;
+  }
   if (!students?.length) throw new HttpError(401, 'unauthorized');
   let id = students[0].id;
   if (body.studentId !== undefined) {

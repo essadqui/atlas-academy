@@ -5,13 +5,11 @@ import { ProgressView } from './StudentProgress';
 import { btnPrimary, btnGhost, inputCls } from './formKit';
 import { studentLoginStart, studentLoginVerify, studentMe } from '../lib/db';
 import { useLang } from '../lib/lang';
+import { studentStore } from '../lib/studentStore';
+import { navigate } from '../lib/router';
 
-const KEY = 'maamoura_student_session';
 const PHONE = /^\+?[0-9 ()-]{8,20}$/;
-const store = {
-  get: () => { try { return window.localStorage.getItem(KEY) || ''; } catch { return ''; } },
-  set: (v) => { try { v ? window.localStorage.setItem(KEY, v) : window.localStorage.removeItem(KEY); } catch { /* private mode */ } }
-};
+const store = studentStore;
 
 /** The student's own page: phone number + a 6-digit code sent on WhatsApp, then their progress */
 export default function StudentPortal() {
@@ -93,6 +91,7 @@ export default function StudentPortal() {
           {err && <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{err}</div>}
           <button type="submit" disabled={busy} className={btnPrimary + ' w-full'}>{busy && <Loader size={15} className="animate-spin" />}{step === 'phone' ? a.send : a.verify}</button>
           {step === 'code' && <div className="flex flex-wrap justify-between gap-2 text-sm"><button type="button" onClick={() => { setStep('phone'); setErr(''); }} className="font-medium text-brand hover:underline">{a.change}</button><button type="button" disabled={busy} onClick={send} className="font-medium text-brand hover:underline">{a.resend}</button></div>}
+          <button type="button" onClick={() => navigate('/')} className="text-sm font-medium text-brand hover:underline">{a.usePassword}</button>
           <p className="flex items-center gap-1.5 text-xs text-slate-400"><ShieldCheck size={13} />{a.privacy}</p>
         </form>
       </Card>

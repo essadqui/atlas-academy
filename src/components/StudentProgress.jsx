@@ -1,9 +1,10 @@
-import { useCallback, useMemo } from 'react';
-import { ArrowLeft, Printer, MessageCircle, TrendingUp, TrendingDown, Minus, Check, AlertTriangle } from 'lucide-react';
+import { useCallback, useMemo, useState, useEffect } from 'react';
+import { KeyRound, Copy, Loader, ArrowLeft, Printer, MessageCircle, TrendingUp, TrendingDown, Minus, Check, AlertTriangle } from 'lucide-react';
 import { Card, Skeleton } from './ui';
-import { LoadError, btnGhost, isMissing } from './formKit';
+import { LoadError, btnGhost, btnPrimary, isMissing } from './formKit';
+import { useToast } from '../lib/toast';
 import { useLive } from '../lib/useLive';
-import { studentProgress } from '../lib/db';
+import { studentProgress, setStudentPassword, studentPasswordInfo } from '../lib/db';
 import { navigate } from '../lib/router';
 import { toWhatsAppNumber } from '../lib/phone';
 import { useLang } from '../lib/lang';
@@ -62,6 +63,7 @@ export function ProgressView({ d, top }) {
   const { t, fmt } = useLang();
   const a = t.sp;
   const center = useCenter();
+  const [pw, setPw] = useState(false);
   const dfmt = useMemo(() => new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'short', year: 'numeric' }), [t.locale]);
   const mfmt = useMemo(() => new Intl.DateTimeFormat(t.locale, { month: 'short', year: '2-digit' }), [t.locale]);
 
@@ -93,6 +95,7 @@ export function ProgressView({ d, top }) {
           </div>
           {s.level && <div className="text-center"><div className="text-xs text-slate-500">{a.level}</div><div className="rounded-xl bg-brand px-3 py-1 text-xl font-bold text-white">{s.level}</div></div>}
           <div className="flex flex-wrap gap-2">
+            {d.staff_view && <button onClick={() => setPw(true)} className={btnGhost}><KeyRound size={15} />{a.pwBtn}</button>}
             <button onClick={() => window.print()} className={btnGhost}><Printer size={15} />{a.print}</button>
             {wa && !d.self && <a href={'https://wa.me/' + wa + '?text=' + encodeURIComponent(waText)} target="_blank" rel="noopener noreferrer" className={btnGhost + ' !text-emerald-700'}><MessageCircle size={15} />{a.whatsapp}</a>}
           </div>
@@ -175,6 +178,8 @@ export function ProgressView({ d, top }) {
         )}
       </div>
 
+      {pw && <PasswordDialog d={d} onClose={() => setPw(false)} />}
+
       {/* printable report for the parents: no phone, no payments, only learning progress */}
       <div className="print-only" aria-hidden="true">
         <h1 style={{ fontSize: 22, fontWeight: 700 }}>{center.name}</h1>
@@ -189,5 +194,55 @@ export function ProgressView({ d, top }) {
         <p style={{ marginTop: 24, fontSize: 12, color: '#64748B' }}>{a.reportFoot}</p>
       </div>
     </>
+  );
+}
+
+/** staff: create or reset the student's password; it is shown once and sent on WhatsApp */
+function PasswordDialog({ d, onClose }) {
+  const { t } = useLang();
+  const a = t.sp;
+  const center = useCenter();
+  const toast = useToast();
+  const [info, setInfo] = useState(undefined);          // undefined = loading, null = none, string = date
+  const [pass, setPass] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { studentPasswordInfo(d.student.id).then(setInfo).catch(() => setInfo(null)); }, [d.student.id]);
+  const make = async () => {
+    setBusy(true); setErr('');
+    try { setPass(await setStudentPassword(d.student.id)); setInfo(new Date().toISOString()); } catch { setErr(a.pwError); } finally { setBusy(false); }
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(pass); toast.success(a.pwCopied); } catch { /* clipboard blocked */ } };
+  const wa = toWhatsAppNumber(d.student.phone || '');
+  const msg = a.pwMsg.split('{name}').join(d.student.full_name).replace('{centre}', center.name).replace('{url}', window.location.origin + '/').replace('{pw}', pass);
+  const dateText = info ? new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(info)) : '';
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div className="pop w-full max-w-md rounded-t-2xl border border-line bg-white p-6 shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-lg font-semibold">{a.pwTitle}</h3>
+        <p className="mt-0.5 text-sm text-slate-500">{d.student.full_name}</p>
+        <div className="mt-4 space-y-3 text-sm">
+          {info === undefined ? <Loader size={16} className="animate-spin text-slate-400" />
+            : <p className="text-slate-600">{info ? a.pwHas.replace('{date}', dateText) : a.pwNone}</p>}
+          {pass ? (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <p className="text-xs font-medium text-emerald-800">{a.pwShown}</p>
+              <p className="mt-2 select-all text-center text-2xl font-bold tracking-widest text-emerald-900" dir="ltr">{pass}</p>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <button onClick={copy} className={btnGhost}><Copy size={14} />{a.pwCopy}</button>
+                {wa && <a href={'https://wa.me/' + wa + '?text=' + encodeURIComponent(msg)} target="_blank" rel="noopener noreferrer" className={btnGhost + ' !text-emerald-700'}><MessageCircle size={14} />{a.pwWhatsapp}</a>}
+              </div>
+            </div>
+          ) : (
+            <>
+              {info && <p className="text-xs text-amber-700">{a.pwResetWarn}</p>}
+              <button onClick={make} disabled={busy || info === undefined} className={btnPrimary}>{busy && <Loader size={15} className="animate-spin" />}{info ? a.pwReset : a.pwCreate}</button>
+            </>
+          )}
+          {err && <p role="alert" className="text-rose-700">{err}</p>}
+        </div>
+        <div className="mt-5 text-end"><button onClick={onClose} className={btnGhost}>{a.pwClose}</button></div>
+      </div>
+    </div>
   );
 }
