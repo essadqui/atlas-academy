@@ -643,3 +643,18 @@ export const studentProgress = async (id) => {
     payments: { fee: Number(s.tuition_fee) || 0, paid: 0, due_date: null, recent: [] }
   };
 };
+
+/* ------------------------------ student portal (demo: any phone, code 123456) ------------------------------ */
+export const studentLoginStart = async (phone) => { await wait(); if (!/^\+?[0-9 ()-]{8,20}$/.test(phone)) throw Object.assign(new Error('invalid_phone'), { status: 400 }); return { sent: true }; };
+export const studentLoginVerify = async (phone, code) => {
+  await wait();
+  if (code !== '123456') throw Object.assign(new Error('wrong_code'), { status: 401 });
+  return { token: 'demo-token', students: students.slice(0, 2).map((x) => ({ id: x.id, full_name: x.full_name })) };
+};
+export const studentMe = async (token, studentId) => {
+  await wait();
+  if (token !== 'demo-token') throw Object.assign(new Error('unauthorized'), { status: 401 });
+  const list = students.slice(0, 2).map((x) => ({ id: x.id, full_name: x.full_name }));
+  const p = await studentProgress(studentId || list[0].id);
+  return { students: list, progress: { ...p, staff_view: false, self: true, student: { ...p.student, phone: null }, payments: { ...p.payments, recent: [] } } };
+};

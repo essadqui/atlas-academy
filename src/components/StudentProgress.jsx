@@ -54,6 +54,16 @@ export default function StudentProgress({ id }) {
     return <div className="space-y-4">{back}<Card className="p-8 text-center text-sm text-slate-600">{/forbidden/.test(m) ? a.forbidden : /not_found/.test(m) ? a.notFound : isMissing(error) ? a.errMigration : <LoadError t={{ ...t, msg: { ...t.msg, loadError: a.loadError } }} onRetry={reload} />}</Card></div>;
   }
   if (!d) return null;
+  return <ProgressView d={d} top={back} />;
+}
+
+/** the page itself – used by staff/teachers (top = back button) and by the student's own portal (top = child switcher) */
+export function ProgressView({ d, top }) {
+  const { t, fmt } = useLang();
+  const a = t.sp;
+  const center = useCenter();
+  const dfmt = useMemo(() => new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'short', year: 'numeric' }), [t.locale]);
+  const mfmt = useMemo(() => new Intl.DateTimeFormat(t.locale, { month: 'short', year: '2-digit' }), [t.locale]);
 
   const s = d.student; const at = d.attendance; const ex = d.exams; const exr = d.exercises;
   const attRate = at.total ? Math.round(((at.present + at.late) / at.total) * 100) : null;
@@ -66,14 +76,14 @@ export default function StudentProgress({ id }) {
   const pctText = (v) => (v == null ? '—' : v + '%');
   const attTone = attRate == null ? '' : attRate < 70 ? 'text-rose-600' : attRate < 85 ? 'text-amber-600' : 'text-emerald-600';
   const wa = d.staff_view && s.phone ? toWhatsAppNumber(s.phone) : '';
-  const waText = a.waMsg.replace('{name}', s.full_name).replace('{centre}', center.name).replace('{level}', s.level || '—').replace('{att}', pctText(attRate)).replace('{exam}', pctText(examAvg)).replace('{ex}', exr.length ? done + '/' + exr.length : '—');
+  const waText = a.waMsg.replace('{url}', window.location.origin + '/me').replace('{name}', s.full_name).replace('{centre}', center.name).replace('{level}', s.level || '—').replace('{att}', pctText(attRate)).replace('{exam}', pctText(examAvg)).replace('{ex}', exr.length ? done + '/' + exr.length : '—');
   const today = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   const stTone = { present: 'bg-emerald-100 text-emerald-700', late: 'bg-amber-100 text-amber-700', absent: 'bg-rose-100 text-rose-700' };
 
   return (
     <>
       <div className="space-y-4 print:hidden">
-        {back}
+        {top}
         <Card className="flex flex-wrap items-center gap-4 p-5">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-lg font-semibold text-brand">{s.full_name.split(' ').map((p) => p[0]).slice(0, 2).join('')}</div>
           <div className="min-w-0 flex-1">
@@ -84,7 +94,7 @@ export default function StudentProgress({ id }) {
           {s.level && <div className="text-center"><div className="text-xs text-slate-500">{a.level}</div><div className="rounded-xl bg-brand px-3 py-1 text-xl font-bold text-white">{s.level}</div></div>}
           <div className="flex flex-wrap gap-2">
             <button onClick={() => window.print()} className={btnGhost}><Printer size={15} />{a.print}</button>
-            {wa && <a href={'https://wa.me/' + wa + '?text=' + encodeURIComponent(waText)} target="_blank" rel="noopener noreferrer" className={btnGhost + ' !text-emerald-700'}><MessageCircle size={15} />{a.whatsapp}</a>}
+            {wa && !d.self && <a href={'https://wa.me/' + wa + '?text=' + encodeURIComponent(waText)} target="_blank" rel="noopener noreferrer" className={btnGhost + ' !text-emerald-700'}><MessageCircle size={15} />{a.whatsapp}</a>}
           </div>
         </Card>
 
@@ -105,7 +115,7 @@ export default function StudentProgress({ id }) {
                 ))}
               </ol>
             )}
-            {d.staff_view && (
+            {d.placement && (
               <div className="mt-5 border-t border-line pt-4">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{a.placementT}</h3>
                 {!d.placement.length ? <p className="mt-2 text-sm text-slate-500">{a.placementNone}</p> : (
@@ -156,7 +166,7 @@ export default function StudentProgress({ id }) {
           </Card>
         </div>
 
-        {d.payments && (
+        {d.payments && !d.self && (
           <Card className="p-5">
             <h2 className="text-sm font-semibold">{a.payT}</h2>
             <div className="mt-3 grid gap-4 sm:grid-cols-3 text-sm"><div><div className="text-xs text-slate-500">{a.fee}</div><div className="font-semibold">{fmt(d.payments.fee)}</div></div><div><div className="text-xs text-slate-500">{a.paid}</div><div className="font-semibold">{fmt(d.payments.paid)}</div></div><div><div className="text-xs text-slate-500">{a.balance}</div><div className={'font-semibold ' + (bal > 0 ? 'text-rose-600' : 'text-emerald-600')}>{fmt(bal)}</div></div></div>

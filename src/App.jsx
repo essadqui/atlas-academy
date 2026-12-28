@@ -23,6 +23,7 @@ import Assistant from './components/Assistant';
 import Marketing from './components/Marketing';
 import TestBuilder from './components/TestBuilder';
 import StudentProgress from './components/StudentProgress';
+import StudentPortal from './components/StudentPortal';
 import Management from './components/Management';
 import ExercisePage from './components/ExercisePage';
 import PlacementTest from './components/PlacementTest';
@@ -44,6 +45,9 @@ function Routes() {
 
   // Public: a student's private exercise link (/e/<token>) – no login
   if (path.startsWith('/e/')) return <PublicShell go={go} hideNote><ExercisePage token={path.slice(3)} /></PublicShell>;
+
+  // Public: a student signs in with phone + WhatsApp code to see their own progress
+  if (path === '/me') return <PublicShell go={go} hideNote><StudentPortal /></PublicShell>;
 
   // Public: the placement test is reachable by anyone (staff see it inside the admin layout)
   if (path === '/test') {

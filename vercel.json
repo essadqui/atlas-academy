@@ -22,6 +22,12 @@
     },
     "api/cron-send-exercises.js": {
       "maxDuration": 60
+    },
+    "api/student-login.js": {
+      "maxDuration": 20
+    },
+    "api/student-me.js": {
+      "maxDuration": 20
     }
   },
   "rewrites": [

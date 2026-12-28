@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const KNOWN = ['/', '/timetable', '/test', '/students', '/payments', '/reports', '/classes', '/teachers', '/settings', '/exercises', '/attendance', '/lessons', '/exams', '/assistant', '/marketing', '/management', '/test-builder'];
+const KNOWN = ['/', '/timetable', '/test', '/students', '/payments', '/reports', '/classes', '/teachers', '/settings', '/exercises', '/attendance', '/lessons', '/exams', '/assistant', '/marketing', '/management', '/test-builder', '/me'];
 export const STUDENT_PAGE = /^\/student\/[A-Za-z0-9-]{3,40}$/;
 const ok = (to) => KNOWN.includes(to) || /^\/e\//.test(to) || STUDENT_PAGE.test(to);
 let setter = null;

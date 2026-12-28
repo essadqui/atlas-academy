@@ -223,3 +223,12 @@ Click a student's name (Students page, or the attendance sheet for teachers) to 
 * **Who sees what**: admin and office staff open any student. A teacher can only open students of their own classes, and never sees phone, payments or placement tests. This is enforced in the database, not only in the screen.
 * **Print progress report** makes a one-page sheet for the parents (no phone, no money). **Send on WhatsApp** (staff only) opens a ready message with the main figures.
 * Upload `src`, `supabase` and `README.md`.
+
+## Student portal (migration 016)
+
+Students open `https://<your-site>/me`, type the phone number they gave the centre, receive a 6-digit code on WhatsApp, and see their own progress page (level journey, exams, attendance, exercises and grades, fee balance and due date, placement tests, printable report). Brothers and sisters who share one phone number switch between children at the top.
+
+* **Run `supabase/migration-016-student-portal.sql` once** (after 015). Upload `src`, `api`, `supabase`, `vercel.json`, `README.md` together.
+* **WhatsApp template (needed)**: in Meta Business, create an **Authentication** message template named `student_login_code` (language French `fr`) with a "copy code" button, and wait for approval. If you use another name or language, set `WHATSAPP_OTP_TEMPLATE` and `WHATSAPP_OTP_LANG` in Vercel. `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_ID` are the same variables as for the weekly exercises. No new secret is needed.
+* Security: codes are stored hashed, valid 10 minutes, 5 tries, 3 codes per 15 minutes per number; unknown numbers get the same answer as known ones and nothing is sent. The session lasts 14 days and is signed with a key derived from the server-only service key. Students only ever see their own data (checked on the server).
+* The "Send on WhatsApp" message that staff send from a student's page now ends with the link to this page.
