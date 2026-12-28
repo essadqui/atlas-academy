@@ -1,4 +1,4 @@
-export const CEFR = ['A1','A2','B1','B2','C1'];
+export const CEFR = ['A1','A2','B1','B2','C1','C2'];
 export const LANGS = [
   { c:'en', en:'English', flag:'🇬🇧', nat:'English' },
   { c:'fr', en:'French', flag:'🇫🇷', nat:'Français' },
