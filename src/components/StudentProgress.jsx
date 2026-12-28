@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { ArrowLeft, Printer, MessageCircle, TrendingUp, TrendingDown, Minus, Check, AlertTriangle } from 'lucide-react';
 import { Card, Skeleton } from './ui';
-import { LoadError, btnGhost } from './formKit';
+import { LoadError, btnGhost, isMissing } from './formKit';
 import { useLive } from '../lib/useLive';
 import { studentProgress } from '../lib/db';
 import { navigate } from '../lib/router';
@@ -51,7 +51,7 @@ export default function StudentProgress({ id }) {
   if (loading && !d) return <div className="space-y-4">{back}<Skeleton className="h-24" /><Skeleton className="h-40" /></div>;
   if (error && !d) {
     const m = String(error?.message || '');
-    return <div className="space-y-4">{back}<Card className="p-8 text-center text-sm text-slate-600">{/forbidden/.test(m) ? a.forbidden : /not_found/.test(m) ? a.notFound : <LoadError t={{ ...t, msg: { ...t.msg, loadError: a.loadError } }} onRetry={reload} />}</Card></div>;
+    return <div className="space-y-4">{back}<Card className="p-8 text-center text-sm text-slate-600">{/forbidden/.test(m) ? a.forbidden : /not_found/.test(m) ? a.notFound : isMissing(error) ? a.errMigration : <LoadError t={{ ...t, msg: { ...t.msg, loadError: a.loadError } }} onRetry={reload} />}</Card></div>;
   }
   if (!d) return null;
 
