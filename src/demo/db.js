@@ -569,3 +569,16 @@ export const saveEquipment = async (id, f) => {
   const nid = uid(); equipment = [{ id: nid, created_at: new Date().toISOString(), ...row }, ...equipment]; emit(); return { id: nid };
 };
 export const deleteEquipment = async (id) => { await wait(); equipment = equipment.filter((e) => e.id !== id); emit(); };
+
+/* ------------------------------ placement test results (demo) ------------------------------ */
+const placementDemo = [
+  ['p1', 'Salma El Idrissi', '06 11 22 33 44', 'English', 'B1', 72, 70, 75, 66, 60, 'Good control of past tenses. Work on prepositions.', 'Last summer I went to Tangier with my family and we visited the old city.', 3],
+  ['p2', 'Yassine Amrani', '06 55 44 33 22', 'French', 'A2', 48, 50, 45, 40, 38, 'Simple sentences are correct. Practise the passé composé.', 'Je suis étudiant. J’habite à Kénitra avec ma famille.', 9],
+  ['p3', 'Imane Fassi', '06 99 88 77 66', 'German', 'A1', 25, 30, 20, 20, 15, 'Beginner level. Start with basic greetings and present tense.', 'Ich heisse Imane.', 20]
+].map((r) => ({ id: r[0], full_name: r[1], phone: r[2], language: r[3], cefr_level: r[4], confidence: 80, mcq_score: r[5], grammar_score: r[6], vocabulary_score: r[7], reading_score: r[8], writing_score: r[9], feedback: r[10], writing_sample: r[11], ai_graded: true, student_id: null, created_at: mdate(r[12]) }));
+export const listPlacementResults = async () => { await wait(); return placementDemo.map((r) => ({ ...r })); };
+export const placementResultDetail = async (id) => {
+  await wait();
+  const n = id === 'p1' ? 12 : 12;
+  return Array.from({ length: n }, (_, i) => ({ pos: i + 1, lvl: Math.min(4, Math.floor(i / 3)), kind: i >= 10 ? 'r' : i % 2 ? 'v' : 'g', prompt: i >= 10 ? 'Reading question ' + (i - 9) : 'Sample question ' + (i + 1) + ' (demo)', correct: (i * 7 + id.length) % 3 !== 0 }));
+};

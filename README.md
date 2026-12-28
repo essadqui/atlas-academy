@@ -196,3 +196,7 @@ Run `supabase/migration-012-marketing-management.sql` once in the Supabase SQL E
 - *Tasks* and *Rooms and equipment* (admin + office staff): to-do list with owner and due date; equipment list with condition and next check; weekly room usage from the timetable.
 
 Teachers see none of these pages. The MAAMOURA AI assistant gained 4 read-only tools (marketing results, follow-ups, tasks and equipment, and — admin only — finance and payroll). `vercel.json` now lists `api/marketing-plan.js`, so upload both together.
+
+## Placement test results (migration 013)
+
+Run `supabase/migration-013-placement-results-detail.sql` once. Marketing > **Test results** lists everyone who took the placement test (name, phone, language, level, scores, feedback, writing sample) and, per person, which questions were right or wrong. The result itself was already stored; migration 013 only adds the per-question detail for office staff.

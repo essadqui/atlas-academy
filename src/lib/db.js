@@ -291,3 +291,7 @@ export const saveEquipment = async (id, f) => (id
   ? must(await supabase.from('equipment_items').update(eqRow(f)).eq('id', id).select('id').single())
   : must(await supabase.from('equipment_items').insert(eqRow(f)).select('id').single()));
 export const deleteEquipment = async (id) => { const { error } = await supabase.from('equipment_items').delete().eq('id', id); if (error) throw error; };
+
+/* ------------------------------ placement test results (office staff) ------------------------------ */
+export const listPlacementResults = async () => must(await supabase.from('placement_results').select('*').order('created_at', { ascending: false }).limit(500));
+export const placementResultDetail = async (id) => must(await supabase.rpc('placement_result_detail', { p_result: id }));
