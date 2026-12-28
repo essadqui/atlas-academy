@@ -341,3 +341,18 @@ export const deletePlacementResult = async (id) => must(await supabase.from('pla
 
 /* ------------------------------ student progression page ------------------------------ */
 export const studentProgress = async (id) => must(await supabase.rpc('student_progress', { p_student: id }));
+
+/* ------------------------------ student portal (a student signs in with phone + WhatsApp code) ------------------------------ */
+async function studentApi(path, body, token) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(json.error || 'api_' + res.status), { status: res.status });
+  return json;
+}
+export const studentLoginStart = (phone) => studentApi('/api/student-login', { phone });
+export const studentLoginVerify = (phone, code) => studentApi('/api/student-login', { phone, code });
+export const studentMe = (token, studentId) => studentApi('/api/student-me', studentId ? { studentId } : {}, token);
+export const studentPasswordLogin = (name, password) => studentApi('/api/student-login', { name, password });
+/** staff: creates or resets a student's password and returns it ONCE (only a hash is stored) */
+export const setStudentPassword = async (id) => must(await supabase.rpc('student_set_password', { p_student: id }));
+export const studentPasswordInfo = async (id) => must(await supabase.rpc('student_password_info', { p_student: id }));
