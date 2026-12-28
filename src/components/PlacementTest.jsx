@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, User, Phone, ListChecks, Pencil, Timer, ArrowRight, X, Loader, Check, Brain, RotateCcw, CalendarDays, Clock, Users, Layers, AlertTriangle, BookOpen, Printer, MessageCircle } from 'lucide-react';
+import { Sparkles, User, Phone, ListChecks, Pencil, Timer, ArrowRight, X, Loader, Check, Brain, RotateCcw, CalendarDays, Clock, Users, Layers, AlertTriangle, BookOpen, Printer, MessageCircle, Headphones } from 'lucide-react';
 import { Card } from './ui';
 import { CEFR, LANGS, WPROMPT } from '../placementData';
 import { dayName, fmtTime } from '../timetableData';
@@ -7,7 +7,7 @@ import { useLang } from '../lib/lang';
 import { useToast } from '../lib/toast';
 import { isConfigured } from '../lib/supabase';
 import { useCenter } from '../lib/center';
-import { listOpenSessions, enrollStudent, errKind, placementStart, placementAnswer, finishPlacement } from '../lib/db';
+import { listOpenSessions, enrollStudent, errKind, placementStart, placementAnswer, finishPlacement, placementAudioUrl } from '../lib/db';
 
 const FACT_ICONS = [ListChecks, Pencil, Timer];
 const PHONE = /^\+?[0-9 ()-]{8,20}$/;
@@ -58,6 +58,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
   const [cur, setCur] = useState(null);          // current question from the server, or { writing: true }
   const [pos, setPos] = useState(0);
   const [total, setTotal] = useState(12);
+  const [writingOn, setWritingOn] = useState(true);
   const [sel, setSel] = useState(null);
   const [text, setText] = useState('');
   const [left, setLeft] = useState(900);
@@ -78,6 +79,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
     const m = String(e?.message || '') + ' ' + String(e?.code || '');
     if (/busy/.test(m)) return p.errBusy;
     if (/expired|session_closed/.test(m)) return p.errExpired;
+    if (/no_questions/.test(m)) return p.errNoQuestions;
     if (/migration_missing|does not exist|schema cache|PGRST202|42883|42P01/.test(m)) return p.errMigration;
     if (/server_not_configured|server_key_invalid/.test(m)) return p.errServer;
     return p.errGeneric;
@@ -110,7 +112,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
         await minWait;
         if (!alive) return;
         setResultId(r.resultId);
-        setRes({ est: r.levelIndex, g: r.grammar, v: r.vocabulary, rd: r.reading, w: r.writing, conf: r.confidence, feedback: r.feedback, ai: r.ai, fallback: words(text) >= 3 && !r.ai });
+        setRes({ est: r.levelIndex, g: r.grammar, v: r.vocabulary, rd: r.reading, ls: r.listening, w: r.writing, conf: r.confidence, feedback: r.feedback, ai: r.ai, fallback: writingOn && words(text) >= 3 && !r.ai });
         setStage('results');
       } catch (e) {
         await minWait;
@@ -153,8 +155,8 @@ export default function PlacementTest({ staff = false, goDashboard }) {
     setErr(null); setStarting(true);
     try {
       const r = await placementStart(code);
-      setSid(r.session); setCur(r.question); setTotal(r.question.total); setPos(0);
-      setText(''); setLeft(900); setSel(null); setDone(null); setRes(null); setResultId(null);
+      setSid(r.session); setCur(r.question); setTotal(r.total || r.question.total); setWritingOn(r.writing !== false); setPos(0);
+      setText(''); setLeft((r.minutes || 20) * 60); setSel(null); setDone(null); setRes(null); setResultId(null);
       setStage('quiz');
     } catch (e) { setErr(explain(e)); } finally { setStarting(false); }
   };
@@ -165,7 +167,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
     try {
       const [r] = await Promise.all([placementAnswer(sid, cur.id, cur.options[k].i), sleep(650)]);
       setSel(null);
-      if (r.done) { setPos(total); setCur({ writing: true }); } else { setPos(r.question.position); setCur(r.question); }
+      if (r.done) { if (writingOn) { setPos(total); setCur({ writing: true }); } else setStage('analyzing'); } else { setPos(r.question.position); setCur(r.question); }
     } catch (e) { setSel(null); setErr(explain(e)); setStage('intro'); }
   };
 
@@ -191,9 +193,11 @@ export default function PlacementTest({ staff = false, goDashboard }) {
   };
 
   /** result sheet: a ready WhatsApp message (opens a chat with the student's own number) and a print/PDF view */
+  /** only the parts this test really had (no listening clip or no writing = no bar) */
+  const parts = () => [[p.grammar, res.g, 'bg-brand'], [p.vocab, res.v, 'bg-violet-500'], [p.reading, res.rd, 'bg-teal-500'], [p.listening, res.ls, 'bg-amber-500'], [p.writing, res.w, 'bg-sky-500']].filter((x) => x[1] != null);
   const sheetText = () => {
     const lines = [p.shareHead.replace('{centre}', center.name), '', p.shareLine.replace('{name}', name.trim()).replace('{lang}', p.langs[code]).replace('{level}', CEFR[res.est]),
-      `${p.grammar} ${res.g}% · ${p.vocab} ${res.v}% · ${p.reading} ${res.rd}% · ${p.writing} ${res.w}%`];
+      parts().map(([k, v]) => `${k} ${v}%`).join(' · ')];
     if (groups && groups.length) { lines.push('', p.shareClasses); groups.forEach((g) => lines.push(`• ${g.title} — ${dayName(t.locale, g.day)} ${fmtTime(g.start_min)}–${fmtTime(g.start_min + g.dur_min)} — ${num.format(g.price_mad)} ${p.month}`)); }
     return lines.join('\n');
   };
@@ -243,18 +247,19 @@ export default function PlacementTest({ staff = false, goDashboard }) {
 
   /* ================= QUIZ (full screen) ================= */
   if (stage === 'quiz' && cur) {
+    const all = total + (writingOn ? 1 : 0);
     const n = cur.writing ? total + 1 : pos + 1;
-    const pct = ((n - 1) / (total + 1)) * 100;
+    const pct = ((n - 1) / all) * 100;
     const mm = String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
     const wc = words(text);
-    const kindTone = { g: 'bg-indigo-50 text-brand', v: 'bg-violet-50 text-violet-700', r: 'bg-sky-50 text-sky-700' };
-    const kindLabel = { g: p.grammar, v: p.vocab, r: p.reading };
+    const kindTone = { g: 'bg-indigo-50 text-brand', v: 'bg-violet-50 text-violet-700', r: 'bg-sky-50 text-sky-700', l: 'bg-amber-50 text-amber-700' };
+    const kindLabel = { g: p.grammar, v: p.vocab, r: p.reading, l: p.listening };
     return (
       <div className="fixed inset-0 z-[60] flex flex-col bg-canvas" dir={t.dir}>
         <div className="h-1.5 w-full bg-slate-200"><div className="h-full rounded-e-full bg-brand transition-all duration-500" style={{ width: pct + '%' }}></div></div>
         <div className="flex items-center justify-between px-4 py-4 sm:px-8">
           <button onClick={() => setStage('intro')} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-500 transition-colors hover:bg-white hover:text-ink"><X size={16} />{p.exit}</button>
-          <span className="text-sm font-medium text-slate-500">{p.q} <b className="text-ink">{n}</b> {p.of} {total + 1}</span>
+          <span className="text-sm font-medium text-slate-500">{p.q} <b className="text-ink">{n}</b> {p.of} {all}</span>
           <span className={'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums ' + (left < 60 ? 'border-rose-200 bg-rose-50 text-rose-600' : 'border-line bg-white text-ink')}><Timer size={15} />{mm}</span>
         </div>
         <div className="flex flex-1 items-start justify-center overflow-y-auto px-4 pb-10 pt-4 sm:items-center sm:px-8">
@@ -271,7 +276,8 @@ export default function PlacementTest({ staff = false, goDashboard }) {
               </>
             ) : (
               <>
-                <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + kindTone[cur.kind]}>{cur.kind === 'r' && <BookOpen size={12} />}{kindLabel[cur.kind]}</span>
+                <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' + kindTone[cur.kind]}>{cur.kind === 'r' && <BookOpen size={12} />}{cur.kind === 'l' && <Headphones size={12} />}{kindLabel[cur.kind]}</span>
+                {cur.kind === 'l' && cur.audio && <div className="mt-4 rounded-xl border border-line bg-white p-4"><p className="mb-2 text-sm text-slate-500">{p.listenHint}</p><audio key={cur.id} controls preload="auto" src={placementAudioUrl(cur.audio)} className="w-full" /></div>}
                 {cur.passage && <div className="mt-4 rounded-xl border border-line bg-white p-4 text-[15px] leading-7 text-slate-700" dir="ltr" lang={code}>{cur.passage}</div>}
                 <h2 className="mt-4 text-xl font-semibold leading-snug sm:text-2xl" dir="ltr" lang={code}>{cur.prompt}</h2>
                 <div className="mt-6 space-y-3" dir="ltr" lang={code}>
@@ -323,7 +329,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
 
   /* ================= RESULTS ================= */
   const lvl = CEFR[res.est];
-  const fb = res.feedback || (res.g >= res.v + 10 ? p.fbG : res.v >= res.g + 10 ? p.fbV : p.fbB);
+  const fb = res.feedback || (res.g != null && res.v != null && res.g >= res.v + 10 ? p.fbG : res.g != null && res.v != null && res.v >= res.g + 10 ? p.fbV : p.fbB);
   const today = new Intl.DateTimeFormat(t.locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
   const range = (g) => fmtTime(g.start_min) + ' – ' + fmtTime(g.start_min + g.dur_min);
 
@@ -342,10 +348,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
           </div>
           <div className="space-y-5 p-6 sm:p-8 lg:col-span-3">
             <h2 className="text-base font-semibold">{p.brk}</h2>
-            <Bar label={p.grammar} value={res.g} on={on} tone="bg-brand" />
-            <Bar label={p.vocab} value={res.v} on={on} tone="bg-violet-500" />
-            <Bar label={p.reading} value={res.rd} on={on} tone="bg-teal-500" />
-            <Bar label={p.writing} value={res.w} on={on} tone="bg-sky-500" />
+            {parts().map(([k, v, tone]) => <Bar key={k} label={k} value={v} on={on} tone={tone} />)}
             <div className="rounded-xl border border-line bg-canvas p-4">
               <div className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={15} className="text-brand" />{p.fbT}</div>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{fb}</p>
@@ -415,7 +418,7 @@ export default function PlacementTest({ staff = false, goDashboard }) {
         <p style={{ fontSize: 18 }}><b>{name.trim()}</b> — {p.langs[code]}</p>
         <p style={{ fontSize: 40, fontWeight: 700, margin: '10px 0' }}>{CEFR[res.est]} <span style={{ fontSize: 18, fontWeight: 500 }}>{p.lv[res.est]}</span></p>
         <table style={{ borderCollapse: 'collapse', width: '100%', margin: '8px 0 14px' }}><tbody>
-          {[[p.grammar, res.g], [p.vocab, res.v], [p.reading, res.rd], [p.writing, res.w]].map(([k, v]) => (<tr key={k}><td style={{ padding: '6px 0', width: '40%' }}>{k}</td><td style={{ padding: '6px 0', fontWeight: 600 }}>{v}%</td></tr>))}
+          {parts().map(([k, v]) => (<tr key={k}><td style={{ padding: '6px 0', width: '40%' }}>{k}</td><td style={{ padding: '6px 0', fontWeight: 600 }}>{v}%</td></tr>))}
         </tbody></table>
         <p style={{ lineHeight: 1.6 }}>{fb}</p>
         {groups && groups.length > 0 && (<><h2 style={{ fontSize: 16, fontWeight: 700, marginTop: 18 }}>{p.shareClasses}</h2><ul style={{ marginTop: 6, paddingInlineStart: 18 }}>{groups.map((g) => <li key={g.id}>{g.title} — {dayName(t.locale, g.day)} {range(g)} — {num.format(g.price_mad)} {p.month}</li>)}</ul></>)}

@@ -20,6 +20,7 @@ export function errKind(e) {
   if (m.includes('user_not_found')) return 'notFound';
   if (m.includes('cannot_remove_self')) return 'self';
   if (e?.code === '23505') return 'duplicate';
+  if (m.includes('in_use') || e?.code === '23503') return 'inUse';
   return 'generic';
 }
 
@@ -155,40 +156,54 @@ export const listOpenSessions = async (track) => {
 };
 
 /* demo placement test: small local bank, same shapes as the real server functions */
+const LVL_NAMES = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+let bankQ = []; let bankP = []; let bankSeq = 1000;
+Object.keys(BANK).forEach((code) => {
+  BANK[code].forEach((q) => bankQ.push({ id: ++bankSeq, language: code, level: q[0], kind: q[1], passage_id: null, prompt: q[2], options: q[3], correct: q[4], points: 1, active: true }));
+  const pr = WPROMPT_DEMO[code];
+  const pid = ++bankSeq;
+  bankP.push({ id: pid, language: code, kind: 'reading', level: pr.level, title: null, body: pr.text, audio_path: null, active: true });
+  pr.qs.forEach((rq) => bankQ.push({ id: ++bankSeq, language: code, level: pr.level, kind: 'r', passage_id: pid, prompt: rq[0], options: rq[1], correct: rq[2], points: 1, active: true }));
+});
+let placeCfg = {}; let placeTh = {};
+const cfgOf = (l) => (placeCfg[l] = placeCfg[l] || { language: l, per_level: 2, reading_passages: 1, listening_passages: 0, writing_enabled: true, time_limit_min: 20 });
+const thOf = (l) => (placeTh[l] = placeTh[l] || [0, 60, 60, 60, 65, 70].map((m, i) => ({ level: i, min_pct: m })));
 const demoTests = new Map();
-const demoQ = (t) => {
-  const code = t.code;
-  if (t.step < 6) {
-    const want = t.step % 2 === 0 ? 'g' : 'v';
-    const pool = BANK[code].map((q, i) => ({ q, i })).filter((o) => !t.used.includes(o.i) && o.q[1] === want).sort((a, b) => Math.abs(a.q[0] - t.level) - Math.abs(b.q[0] - t.level));
-    const { q, i } = pool[0]; t.used.push(i); t.cur = { id: i, lvl: q[0], kind: q[1], correct: q[4] };
-    return { id: i, kind: q[1], prompt: q[2], passage: null, position: t.step, total: 8, options: shuffle(q[3].map((x, k) => ({ i: k, t: x }))) };
-  }
-  const pr = WPROMPT_DEMO[code]; const rq = pr.qs[t.step - 6];
-  t.cur = { id: 100 + t.step, lvl: pr.level, kind: 'r', correct: rq[2] };
-  return { id: 100 + t.step, kind: 'r', prompt: rq[0], passage: pr.text, position: t.step, total: 8, options: rq[1].map((x, k) => ({ i: k, t: x })) };
+const demoQ = (t, pos) => {
+  const q = t.items[pos]; t.cur = q;
+  const passage = q.kind === 'r' ? bankP.find((x) => x.id === q.passage_id) : null;
+  const audio = q.kind === 'l' ? (bankP.find((x) => x.id === q.passage_id) || {}).audio_path : null;
+  return { id: q.id, kind: q.kind, prompt: q.prompt, passage: passage ? passage.body : null, audio, position: pos, total: t.items.length, options: shuffle(q.options.map((x, k) => ({ i: k, t: x }))) };
 };
 export const placementStart = async (language) => {
   await wait();
-  const id = uid(); const t = { code: language, level: 1, step: 0, used: [], answers: [] }; demoTests.set(id, t);
-  return { session: id, question: demoQ(t) };
+  const cfg = cfgOf(language); const pool = bankQ.filter((q) => q.language === language && q.active);
+  const items = [];
+  for (let l = 0; l < 6; l++) items.push(...shuffle(pool.filter((q) => q.level === l && (q.kind === 'g' || q.kind === 'v'))).slice(0, cfg.per_level));
+  const pass = (kind, n) => shuffle(bankP.filter((x) => x.language === language && x.kind === kind && x.active && pool.some((q) => q.passage_id === x.id))).slice(0, n).forEach((ps) => items.push(...pool.filter((q) => q.passage_id === ps.id)));
+  pass('reading', cfg.reading_passages); pass('listening', cfg.listening_passages);
+  if (!items.length) throw new Error('no_questions');
+  const id = uid(); const t = { code: language, items, step: 0, answers: [], writing: cfg.writing_enabled }; demoTests.set(id, t);
+  return { session: id, question: demoQ(t, 0), total: items.length, writing: cfg.writing_enabled, minutes: cfg.time_limit_min };
 };
 export const placementAnswer = async (sessionId, questionId, choice) => {
   await wait();
   const t = demoTests.get(sessionId); if (!t || t.cur.id !== questionId) throw new Error('wrong_question');
-  const ok = choice === t.cur.correct;
-  t.answers.push({ lvl: t.cur.lvl, kind: t.cur.kind, ok }); t.level = Math.max(0, Math.min(4, t.level + (ok ? 1 : -1))); t.step++;
-  if (t.step >= 8) return { done: true };
-  return { done: false, question: demoQ(t) };
+  t.answers.push({ lvl: t.cur.level, kind: t.cur.kind, points: t.cur.points, ok: choice === t.cur.correct }); t.step++;
+  if (t.step >= t.items.length) return { done: true };
+  return { done: false, question: demoQ(t, t.step) };
 };
 export const finishPlacement = async ({ sessionId, text }) => {
   await wait();
   const t = demoTests.get(sessionId); if (!t) throw new Error('session_not_found');
-  const pct = (k) => { const a = t.answers.filter((x) => (k ? x.kind === k : true)); const tot = a.reduce((s, x) => s + x.lvl + 1, 0); return tot ? Math.round(a.filter((x) => x.ok).reduce((s, x) => s + x.lvl + 1, 0) / tot * 100) : 0; };
-  const mc = Math.max(0, ...t.answers.filter((x) => x.ok).map((x) => x.lvl));
+  const share = (a) => { const tot = a.reduce((n, x) => n + x.points, 0); return tot ? Math.round(a.filter((x) => x.ok).reduce((n, x) => n + x.points, 0) / tot * 100) : null; };
+  const kindPct = (k) => share(t.answers.filter((x) => x.kind === k));
+  const th = thOf(t.code); let ability = 0; const levelScores = {};
+  for (let l = 0; l < 6; l++) { const a = t.answers.filter((x) => x.lvl === l); levelScores[l] = share(a); }
+  for (let l = 0; l < 6; l++) { const v = levelScores[l]; if (v == null || v < th[l].min_pct) break; ability = l; }
   const words = String(text || '').trim() ? String(text).trim().split(/\s+/).length : 0;
-  const est = Math.max(0, Math.min(4, Math.round((t.level + mc) / 2) - (words < 6 ? 1 : 0)));
-  return { resultId: uid(), cefrLevel: ['A1', 'A2', 'B1', 'B2', 'C1'][est], levelIndex: est, confidence: 70, grammar: pct('g'), vocabulary: pct('v'), reading: pct('r'), writing: Math.min(100, Math.round(words / 35 * 100)), mcq: pct(null), feedback: null, ai: false };
+  const writing = t.writing ? Math.min(100, Math.round(words / 35 * 100)) : null;
+  return { resultId: uid(), cefrLevel: LVL_NAMES[ability], levelIndex: ability, confidence: 70, grammar: kindPct('g'), vocabulary: kindPct('v'), reading: kindPct('r'), listening: kindPct('l'), writing, mcq: share(t.answers) || 0, levelScores, writingEnabled: t.writing, feedback: null, ai: false };
 };
 export const enrollStudent = async (e) => {
   await wait();
@@ -579,6 +594,33 @@ const placementDemo = [
 export const listPlacementResults = async () => { await wait(); return placementDemo.map((r) => ({ ...r })); };
 export const placementResultDetail = async (id) => {
   await wait();
-  const n = id === 'p1' ? 12 : 12;
-  return Array.from({ length: n }, (_, i) => ({ pos: i + 1, lvl: Math.min(4, Math.floor(i / 3)), kind: i >= 10 ? 'r' : i % 2 ? 'v' : 'g', prompt: i >= 10 ? 'Reading question ' + (i - 9) : 'Sample question ' + (i + 1) + ' (demo)', correct: (i * 7 + id.length) % 3 !== 0 }));
+  return Array.from({ length: 12 }, (_, i) => ({ pos: i + 1, lvl: Math.min(5, Math.floor(i / 2)), kind: i >= 10 ? 'r' : i % 2 ? 'v' : 'g', prompt: i >= 10 ? 'Reading question ' + (i - 9) : 'Sample question ' + (i + 1) + ' (demo)', correct: (i * 7 + id.length) % 3 !== 0, points: 1, chosen: 'Answer B', right_answer: 'Answer A' }));
 };
+
+/* ------------------------------ test builder (demo) ------------------------------ */
+export const AUDIO_BUCKET = 'placement-audio';
+export const placementAudioUrl = () => '';
+export const listBankQuestions = async (language) => { await wait(); return bankQ.filter((q) => q.language === language).map((q) => ({ ...q })); };
+export const listBankPassages = async (language) => { await wait(); return bankP.filter((q) => q.language === language).map((q) => ({ ...q })); };
+export const questionStats = async (language) => { await wait(); return bankQ.filter((q) => q.language === language && q.id % 3 === 0).map((q) => ({ question_id: q.id, answered: 12, right_count: q.level < 3 ? 10 : 4 })); };
+export const saveBankQuestion = async (q) => {
+  await wait();
+  if (bankQ.some((x) => x.language === q.language && x.prompt === q.prompt && x.id !== q.id)) throw Object.assign(new Error('duplicate'), { code: '23505' });
+  const row = { ...q, passage_id: q.kind === 'r' || q.kind === 'l' ? q.passage_id : null };
+  if (q.id) bankQ = bankQ.map((x) => (x.id === q.id ? { ...x, ...row } : x)); else bankQ = [...bankQ, { ...row, id: ++bankSeq }];
+  emit(); return row;
+};
+export const deleteBankQuestion = async (id) => { await wait(); bankQ = bankQ.filter((x) => x.id !== id); emit(); };
+export const setQuestionActive = async (id, active) => { await wait(); bankQ = bankQ.map((x) => (x.id === id ? { ...x, active } : x)); emit(); };
+export const saveBankPassage = async (p) => {
+  await wait();
+  const row = { language: p.language, kind: p.kind, level: p.level, title: p.title || null, body: p.kind === 'reading' ? p.body : null, audio_path: p.kind === 'listening' ? p.audio_path : null, active: p.active };
+  if (p.id) bankP = bankP.map((x) => (x.id === p.id ? { ...x, ...row } : x)); else bankP = [...bankP, { ...row, id: ++bankSeq }];
+  emit(); return row;
+};
+export const deleteBankPassage = async (p) => { await wait(); bankP = bankP.filter((x) => x.id !== p.id); bankQ = bankQ.filter((x) => x.passage_id !== p.id); emit(); };
+export const uploadPlacementAudio = async (file) => { await wait(); return 'demo-' + (file && file.name ? file.name.replace(/[^A-Za-z0-9._-]/g, '') : 'clip.mp3'); };
+export const removePlacementAudio = async () => {};
+export const getPlacementSettings = async (language) => { await wait(); return { config: { ...cfgOf(language) }, thresholds: thOf(language).map((x) => ({ ...x })) }; };
+export const savePlacementSettings = async (language, config, thresholds) => { await wait(); placeCfg[language] = { ...cfgOf(language), ...config }; placeTh[language] = thresholds.map((x) => ({ ...x })); emit(); };
+export const deletePlacementResult = async (id) => { await wait(); const i = placementDemo.findIndex((r) => r.id === id); if (i >= 0) placementDemo.splice(i, 1); emit(); };

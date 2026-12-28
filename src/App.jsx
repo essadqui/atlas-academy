@@ -21,6 +21,7 @@ import Lessons from './components/Lessons';
 import Exams from './components/Exams';
 import Assistant from './components/Assistant';
 import Marketing from './components/Marketing';
+import TestBuilder from './components/TestBuilder';
 import Management from './components/Management';
 import ExercisePage from './components/ExercisePage';
 import PlacementTest from './components/PlacementTest';
@@ -56,12 +57,12 @@ function Routes() {
   if (loading) return <Splash />;
   if (!isStaff) return <Login go={go} />;
   if (isTeacher) {   // teachers only get their exercises, attendance and the assistant
-    const tp = ['/attendance', '/lessons', '/exams', '/assistant'].includes(path) ? path : '/exercises';
-    return <AdminShell path={tp} go={go}>{tp === '/attendance' ? <Attendance /> : tp === '/lessons' ? <Lessons go={go} /> : tp === '/exams' ? <Exams /> : tp === '/assistant' ? <Assistant go={go} /> : <Exercises />}</AdminShell>;
+    const tp = ['/attendance', '/lessons', '/exams', '/assistant', '/test-builder'].includes(path) ? path : '/exercises';
+    return <AdminShell path={tp} go={go}>{tp === '/test-builder' ? <TestBuilder /> : tp === '/attendance' ? <Attendance /> : tp === '/lessons' ? <Lessons go={go} /> : tp === '/exams' ? <Exams /> : tp === '/assistant' ? <Assistant go={go} /> : <Exercises />}</AdminShell>;
   }
   return (
     <AdminShell path={path} go={go}>
-      {path === '/marketing' ? <Marketing /> : path === '/management' ? <Management /> : path === '/attendance' ? <Attendance /> : path === '/lessons' ? <Lessons go={go} /> : path === '/exams' ? <Exams /> : path === '/assistant' ? <Assistant go={go} /> : path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
+      {path === '/test-builder' ? <TestBuilder /> : path === '/marketing' ? <Marketing /> : path === '/management' ? <Management /> : path === '/attendance' ? <Attendance /> : path === '/lessons' ? <Lessons go={go} /> : path === '/exams' ? <Exams /> : path === '/assistant' ? <Assistant go={go} /> : path === '/timetable' ? <Timetable /> : path === '/students' ? <Students /> : path === '/payments' ? <Payments /> : path === '/reports' ? <Reports /> : path === '/classes' ? <Classes /> : path === '/teachers' ? <Teachers /> : path === '/settings' ? <Settings /> : path === '/exercises' ? <Exercises /> : <Dashboard />}
     </AdminShell>
   );
 }

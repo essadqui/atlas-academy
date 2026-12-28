@@ -1,11 +1,11 @@
-import { LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, Bot, CreditCard, Users, BarChart3, Megaphone, Briefcase, Settings, X, LogOut } from 'lucide-react';
+import { LayoutDashboard, Sparkles, FileQuestion, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, Bot, CreditCard, Users, BarChart3, Megaphone, Briefcase, Settings, X, LogOut } from 'lucide-react';
 import CenterLogo from './CenterLogo';
 import { useLang } from '../lib/lang';
 import { useAuth } from '../lib/auth';
 import { useCenter } from '../lib/center';
 
-const ICONS = [LayoutDashboard, Sparkles, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, CreditCard, Users, BarChart3, Megaphone, Briefcase, Bot, Settings];
-const ROUTES = ['/', '/test', '/timetable', '/students', '/classes', '/exercises', '/attendance', '/lessons', '/exams', '/payments', '/teachers', '/reports', '/marketing', '/management', '/assistant', '/settings'];
+const ICONS = [LayoutDashboard, Sparkles, FileQuestion, CalendarDays, GraduationCap, School, ClipboardList, ClipboardCheck, BookOpen, Award, CreditCard, Users, BarChart3, Megaphone, Briefcase, Bot, Settings];
+const ROUTES = ['/', '/test', '/test-builder', '/timetable', '/students', '/classes', '/exercises', '/attendance', '/lessons', '/exams', '/payments', '/teachers', '/reports', '/marketing', '/management', '/assistant', '/settings'];
 
 export default function Sidebar({ open, onClose, path, go }) {
   const { t } = useLang();
@@ -34,7 +34,7 @@ export default function Sidebar({ open, onClose, path, go }) {
           {t.nav.map((label, i) => {
             const NavIcon = ICONS[i];
             const live = Boolean(ROUTES[i]);
-            if (isTeacher && !['/exercises', '/attendance', '/lessons', '/exams', '/assistant'].includes(ROUTES[i])) return null;
+            if (isTeacher && !['/exercises', '/attendance', '/lessons', '/exams', '/assistant', '/test-builder'].includes(ROUTES[i])) return null;
             return (
               <a
                 key={i}

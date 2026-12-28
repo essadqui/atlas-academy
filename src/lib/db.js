@@ -12,6 +12,7 @@ export function errKind(e) {
   if (msg.includes('user_not_found')) return 'notFound';
   if (msg.includes('cannot_remove_self')) return 'self';
   if (e?.code === '23505') return 'duplicate';
+  if (msg.includes('in_use') || e?.code === '23503') return 'inUse';
   return 'generic';
 }
 
@@ -295,3 +296,45 @@ export const deleteEquipment = async (id) => { const { error } = await supabase.
 /* ------------------------------ placement test results (office staff) ------------------------------ */
 export const listPlacementResults = async () => must(await supabase.from('placement_results').select('*').order('created_at', { ascending: false }).limit(500));
 export const placementResultDetail = async (id) => must(await supabase.rpc('placement_result_detail', { p_result: id }));
+
+/* ------------------------------ test builder (teachers, office staff, admin) ------------------------------ */
+export const AUDIO_BUCKET = 'placement-audio';
+/** public link of an uploaded listening clip */
+export const placementAudioUrl = (path) => (path ? supabase.storage.from(AUDIO_BUCKET).getPublicUrl(path).data.publicUrl : '');
+export const listBankQuestions = async (language) => must(await supabase.from('placement_questions').select('*').eq('language', language).order('level').order('id').limit(2000));
+export const listBankPassages = async (language) => must(await supabase.from('placement_passages').select('*').eq('language', language).order('level').order('id').limit(500));
+export const questionStats = async (language) => must(await supabase.rpc('placement_question_stats', { p_language: language }));
+export async function saveBankQuestion(q) {
+  const row = { language: q.language, level: q.level, kind: q.kind, passage_id: q.kind === 'r' || q.kind === 'l' ? q.passage_id : null, prompt: q.prompt, options: q.options, correct: q.correct, points: q.points, active: q.active };
+  if (q.id) return must(await supabase.from('placement_questions').update(row).eq('id', q.id).select().single());
+  return must(await supabase.from('placement_questions').insert(row).select().single());
+}
+export const deleteBankQuestion = async (id) => must(await supabase.from('placement_questions').delete().eq('id', id));
+export const setQuestionActive = async (id, active) => must(await supabase.from('placement_questions').update({ active }).eq('id', id));
+export async function saveBankPassage(p) {
+  const row = { language: p.language, kind: p.kind, level: p.level, title: p.title || null, body: p.kind === 'reading' ? p.body : null, audio_path: p.kind === 'listening' ? p.audio_path : null, active: p.active };
+  if (p.id) return must(await supabase.from('placement_passages').update(row).eq('id', p.id).select().single());
+  return must(await supabase.from('placement_passages').insert(row).select().single());
+}
+export async function deleteBankPassage(p) {
+  must(await supabase.from('placement_passages').delete().eq('id', p.id));
+  if (p.audio_path) await supabase.storage.from(AUDIO_BUCKET).remove([p.audio_path]).catch(() => {});   // best effort
+}
+/** uploads a listening clip; returns the stored file name */
+export async function uploadPlacementAudio(file) {
+  const ext = ({ 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/webm': 'webm' })[file.type] || String(file.name || '').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp3';
+  const name = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)) + '.' + ext;
+  const { error } = await supabase.storage.from(AUDIO_BUCKET).upload(name, file, { contentType: file.type || undefined, upsert: false });
+  if (error) throw error;
+  return name;
+}
+export const removePlacementAudio = async (path) => { if (path) await supabase.storage.from(AUDIO_BUCKET).remove([path]).catch(() => {}); };
+export async function getPlacementSettings(language) {
+  const [cfg, th] = await Promise.all([supabase.from('placement_config').select('*').eq('language', language).maybeSingle(), supabase.from('placement_thresholds').select('level,min_pct').eq('language', language).order('level')]);
+  return { config: must(cfg), thresholds: must(th) };
+}
+export async function savePlacementSettings(language, config, thresholds) {
+  must(await supabase.from('placement_config').upsert({ language, per_level: config.per_level, reading_passages: config.reading_passages, listening_passages: config.listening_passages, writing_enabled: config.writing_enabled, time_limit_min: config.time_limit_min }));
+  must(await supabase.from('placement_thresholds').upsert(thresholds.map((x) => ({ language, level: x.level, min_pct: x.min_pct }))));
+}
+export const deletePlacementResult = async (id) => must(await supabase.from('placement_results').delete().eq('id', id));

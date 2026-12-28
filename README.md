@@ -200,3 +200,16 @@ Teachers see none of these pages. The MAAMOURA AI assistant gained 4 read-only t
 ## Placement test results (migration 013)
 
 Run `supabase/migration-013-placement-results-detail.sql` once. Marketing > **Test results** lists everyone who took the placement test (name, phone, language, level, scores, feedback, writing sample) and, per person, which questions were right or wrong. The result itself was already stored; migration 013 only adds the per-question detail for office staff.
+
+## Test builder (migration 014)
+
+A page for teachers, office staff and the admin (menu: **Test builder**, route `/test-builder`) to write the placement test.
+
+* **Run `supabase/migration-014-test-builder.sql` once in the Supabase SQL Editor** (after 011 and 013; never run 011 again afterwards). It also adds 12 starter C2 questions and creates the public `placement-audio` storage bucket for listening clips.
+* The test is now **fixed, not adaptive**: every student gets the same number of grammar/vocabulary questions at each level A1 to C2, then the reading texts and listening clips you chose, then (optionally) a short writing task.
+* **Level rule**: a student reaches a level when they score at least that level's pass mark (default A2 to B2 60 %, C1 65 %, C2 70 %) and have reached every level below. They get the highest level reached. Writing graded by AI can move the level by one step at most.
+* Questions and answers stay in the database; the browser never receives the correct answer. Questions that students have already answered cannot be deleted, only disabled (this keeps old results readable).
+* Scoring tab: questions per level (1 to 6), number of reading and listening texts, writing on or off, time limit, pass mark per level, and warnings when a level has too few questions. The Questions tab shows how many students got each question right and flags suspicious ones (needs at least 10 answers).
+* Accuracy: a computer simulation (not real students) found the exact level for about 7 in 10 students with 3 questions per level and about 9 in 10 with 6. Write at least twice as many questions as each test uses, then check the Marketing, Test results tab and adjust.
+* Test results now also show the listening score, the score per level and, for wrong answers, what the student chose and the right answer. Office staff and admin can delete a result (for example your own trial).
+* Upload `src`, `api`, `supabase`, `vercel.json` and `README.md` together.

@@ -9,7 +9,7 @@ import { adminClient } from './_lib/supabase.js';
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
-const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const LANG_NAME = { en: 'English', fr: 'French', de: 'German', es: 'Spanish' };
 const FEEDBACK_LANGS = { en: 'English', fr: 'French', ar: 'Arabic' };
 const WRITING_PROMPT = {
@@ -33,9 +33,9 @@ const SCHEMA = {
 };
 const SYSTEM = `You are an experienced CEFR language examiner for a language training centre.
 You receive JSON: targetLanguage, prompt (the writing task), studentResponse (the student's text), mcq (server-verified scores 0-100:
-overall, grammar, vocabulary, reading, and ability = the CEFR level suggested by the adaptive multiple-choice test) and feedbackLanguage.
+overall, grammar, vocabulary, reading, listening (a value is null when that part was not in the test), and ability = the CEFR level reached in the fixed multiple-choice test, where the teachers set a pass mark for each level) and feedbackLanguage.
 Rules:
-- Judge the writing against the CEFR scale (A1, A2, B1, B2, C1) for targetLanguage.
+- Judge the writing against the CEFR scale (A1, A2, B1, B2, C1, C2) for targetLanguage.
 - Combine it with the multiple-choice evidence: writing about 50%, multiple choice about 50%. A very short or off-topic text lowers confidence.
 - grammarScore, vocabularyScore, writingScore are integers 0-100. confidence is an integer 0-100 (how sure you are of cefrLevel).
 - feedbackNote: 2-3 encouraging, concrete sentences with one specific tip, written in feedbackLanguage.
@@ -50,6 +50,7 @@ function limited(ip) {   // best-effort per warm instance; the real guard is tha
   return recent.length > 10;
 }
 const clamp = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
+const pc = (n) => (n === null || n === undefined ? null : clamp(n));   // a part that was not in the test stays empty
 const wordCount = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 
 async function gradeWriting({ language, text, mcq, uiLanguage }) {
@@ -65,7 +66,7 @@ async function gradeWriting({ language, text, mcq, uiLanguage }) {
         systemInstruction: { parts: [{ text: SYSTEM }] },
         contents: [{ role: 'user', parts: [{ text: JSON.stringify({
           targetLanguage: LANG_NAME[language], prompt: WRITING_PROMPT[language], studentResponse: text,
-          mcq: { overall: mcq.mcq, grammar: mcq.grammar, vocabulary: mcq.vocabulary, reading: mcq.reading, ability: LEVELS[mcq.ability] },
+          mcq: { overall: mcq.mcq, grammar: mcq.grammar, vocabulary: mcq.vocabulary, reading: mcq.reading, listening: mcq.listening, ability: LEVELS[mcq.ability] },
           feedbackLanguage: FEEDBACK_LANGS[uiLanguage] || 'English' }) }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA }
       }),
@@ -114,24 +115,26 @@ export default async function handler(req, res) {
   if (Date.now() - Date.parse(mcq.started_at) > 2 * 3600 * 1000) return res.status(410).json({ error: 'expired' });
 
   const words = wordCount(text);
-  const ai = words >= 3 ? await gradeWriting({ language: mcq.language, text, mcq, uiLanguage }) : null;
+  const writingOn = mcq.writing_enabled !== false;
+  const ai = writingOn && words >= 3 ? await gradeWriting({ language: mcq.language, text, mcq, uiLanguage }) : null;
 
   let levelIdx = mcq.ability;
   let out;
-  if (ai) {
-    // the examiner may move the level, but never more than 2 steps away from what the verified multiple-choice score shows
-    levelIdx = Math.max(mcq.ability - 2, Math.min(mcq.ability + 2, LEVELS.indexOf(ai.cefrLevel)));
-    levelIdx = Math.max(0, Math.min(4, levelIdx));
+  if (!writingOn) {
+    out = { confidence: 80, grammar: pc(mcq.grammar), vocabulary: pc(mcq.vocabulary), writing: null, feedback: null, ai: false };
+  } else if (ai) {
+    // the examiner may move the level by one step at most: the pass marks set by the teachers decide the rest
+    levelIdx = Math.max(mcq.ability - 1, Math.min(mcq.ability + 1, LEVELS.indexOf(ai.cefrLevel)));
+    levelIdx = Math.max(0, Math.min(5, levelIdx));
     out = { confidence: clamp(ai.confidence), grammar: clamp(ai.grammarScore), vocabulary: clamp(ai.vocabularyScore), writing: clamp(ai.writingScore), feedback: String(ai.feedbackNote || '').slice(0, 600), ai: true };
   } else {
-    if (words < 6) levelIdx = Math.max(0, levelIdx - 1);
-    out = { confidence: 70, grammar: clamp(mcq.grammar), vocabulary: clamp(mcq.vocabulary), writing: Math.min(100, Math.round((words / 35) * 100)), feedback: null, ai: false };
+    out = { confidence: 70, grammar: pc(mcq.grammar), vocabulary: pc(mcq.vocabulary), writing: Math.min(100, Math.round((words / 35) * 100)), feedback: null, ai: false };
   }
 
   const { data: resultId, error: saveErr } = await db.rpc('placement_finish', {
     p_session: sessionId, p_name: name, p_phone: phone, p_cefr: LEVELS[levelIdx], p_confidence: out.confidence,
-    p_grammar: out.grammar, p_vocabulary: out.vocabulary, p_reading: clamp(mcq.reading), p_writing: out.writing, p_mcq: clamp(mcq.mcq),
-    p_feedback: out.feedback, p_sample: text, p_ai: out.ai
+    p_grammar: out.grammar, p_vocabulary: out.vocabulary, p_reading: pc(mcq.reading), p_listening: pc(mcq.listening), p_writing: out.writing, p_mcq: clamp(mcq.mcq),
+    p_feedback: out.feedback, p_sample: writingOn ? text : null, p_ai: out.ai, p_level_scores: mcq.level_scores || null
   });
   if (saveErr) {
     const m = String(saveErr.message || '');
@@ -143,7 +146,7 @@ export default async function handler(req, res) {
   }
   return res.status(200).json({
     resultId, cefrLevel: LEVELS[levelIdx], levelIndex: levelIdx, confidence: out.confidence,
-    grammar: out.grammar, vocabulary: out.vocabulary, reading: clamp(mcq.reading), writing: out.writing, mcq: clamp(mcq.mcq),
-    feedback: out.feedback, ai: out.ai, language: mcq.language
+    grammar: out.grammar, vocabulary: out.vocabulary, reading: pc(mcq.reading), listening: pc(mcq.listening), writing: out.writing, mcq: clamp(mcq.mcq),
+    levelScores: mcq.level_scores || {}, writingEnabled: writingOn, feedback: out.feedback, ai: out.ai, language: mcq.language
   });
 }

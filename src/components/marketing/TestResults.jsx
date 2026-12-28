@@ -3,9 +3,10 @@ import { Search, ClipboardCheck, MessageCircle, Check, X, Loader } from 'lucide-
 import { Card, Skeleton } from '../ui';
 import { Modal, Empty, LoadError, inputCls, btnGhost } from '../formKit';
 import { useLive } from '../../lib/useLive';
-import { listPlacementResults, placementResultDetail } from '../../lib/db';
+import { listPlacementResults, placementResultDetail, deletePlacementResult } from '../../lib/db';
 import { toWhatsAppNumber } from '../../lib/phone';
 import { useLang } from '../../lib/lang';
+import { useToast } from '../../lib/toast';
 
 const LANGS = ['German', 'French', 'English', 'Spanish'];
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
@@ -52,20 +53,24 @@ export default function TestResults() {
               ))}</tbody></table></div>
           )}
       </Card>
-      {sel && <Detail r={sel} onClose={() => setSel(null)} />}
+      {sel && <Detail r={sel} onClose={() => setSel(null)} onDeleted={reload} />}
     </>
   );
 }
 
-function Detail({ r, onClose }) {
+function Detail({ r, onClose, onDeleted }) {
   const { t } = useLang();
   const a = t.mk.tr;
+  const toast = useToast();
   const [ans, setAns] = useState(null);
   const load = useCallback(() => placementResultDetail(r.id).then(setAns).catch(() => setAns([])), [r.id]);
   useEffect(() => { load(); }, [load]);
   const wa = toWhatsAppNumber(r.phone);
-  const bars = [[a.grammar, r.grammar_score], [a.vocabulary, r.vocabulary_score], [a.reading, r.reading_score], [a.writing, r.writing_score], [a.mcq, r.mcq_score]].filter((b) => b[1] != null);
-  const kind = { g: a.kindG, v: a.kindV, r: a.kindR };
+  const bars = [[a.grammar, r.grammar_score], [a.vocabulary, r.vocabulary_score], [a.reading, r.reading_score], [a.listening, r.listening_score], [a.writing, r.writing_score], [a.mcq, r.mcq_score]].filter((b) => b[1] != null);
+  const kind = { g: a.kindG, v: a.kindV, r: a.kindR, l: a.listening };
+  const [sure, setSure] = useState(false);
+  const remove = async () => { if (!sure) { setSure(true); return; } try { await deletePlacementResult(r.id); toast.success(a.deleted); onDeleted && onDeleted(); onClose(); } catch { toast.error(t.msg.genericError); setSure(false); } };
+  const ls = r.level_scores ? LEVELS.map((l, i) => [l, r.level_scores[i] ?? r.level_scores[String(i)]]).filter((x) => x[1] != null) : [];
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
       <div className="pop flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-2xl border border-line bg-white shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
@@ -77,6 +82,7 @@ function Detail({ r, onClose }) {
           <ul className="grid gap-3 sm:grid-cols-2">
             {bars.map(([label, v]) => <li key={label}><div className="mb-1 flex justify-between text-sm"><span>{label}</span><b>{v}%</b></div><div className="h-1.5 rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand" style={{ width: v + '%' }} /></div></li>)}
           </ul>
+          {!!ls.length && <div><h4 className="text-sm font-semibold">{a.levelScores}</h4><ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">{ls.map(([l, v]) => <li key={l} className="rounded-lg border border-line px-2 py-1.5 text-center"><div className="text-xs text-slate-500">{l}</div><div className="text-sm font-semibold">{v}%</div></li>)}</ul></div>}
           {r.feedback && <div><h4 className="text-sm font-semibold">{a.feedback}</h4><p className="mt-1 text-sm text-slate-600">{r.feedback}</p><p className="mt-1 text-xs text-slate-400">{r.ai_graded ? a.ai : a.rules}</p></div>}
           {r.writing_sample && <div><h4 className="text-sm font-semibold">{a.sample}</h4><p className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm" dir="auto">{r.writing_sample}</p></div>}
           <div>
@@ -86,13 +92,14 @@ function Detail({ r, onClose }) {
               : <ul className="mt-2 divide-y divide-line rounded-lg border border-line">{ans.map((x) => (
                 <li key={x.pos} className="flex items-start gap-3 px-3 py-2 text-sm">
                   <span className={'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ' + (x.correct ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700')} title={x.correct ? a.right : a.wrong}>{x.correct ? <Check size={12} /> : <X size={12} />}</span>
-                  <span className="min-w-0 flex-1" dir="auto">{x.prompt}</span>
-                  <span className="shrink-0 text-xs text-slate-400">{kind[x.kind]} · {a.level} {x.lvl + 1}</span></li>
+                  <span className="min-w-0 flex-1" dir="auto">{x.prompt}{!x.correct && x.right_answer && <span className="mt-0.5 block text-xs text-slate-500">{a.chose}: {x.chosen || '—'} · {a.correctAnswer}: {x.right_answer}</span>}</span>
+                  <span className="shrink-0 text-xs text-slate-400">{kind[x.kind]} · {a.level} {LEVELS[x.lvl]}</span></li>
               ))}</ul>}
           </div>
         </div>
         <div className="flex items-center gap-2 border-t border-line px-6 py-4">
           {wa && <a href={'https://wa.me/' + wa} target="_blank" rel="noopener noreferrer" className={btnGhost + ' !text-emerald-700'}><MessageCircle size={16} />{a.whatsapp}</a>}
+          <button onClick={remove} className={btnGhost + ' !text-rose-600'}>{sure ? a.confirmDelete : a.delete}</button>
           <span className="flex-1" /><button onClick={onClose} className={btnGhost}>{a.close}</button>
         </div>
       </div>
