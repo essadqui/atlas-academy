@@ -28,6 +28,9 @@
     },
     "api/student-me.js": {
       "maxDuration": 20
+    },
+    "api/student-password.js": {
+      "maxDuration": 20
     }
   },
   "rewrites": [

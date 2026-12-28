@@ -668,3 +668,16 @@ export const studentPasswordLogin = async (name, password) => {
 let demoPw = {};
 export const setStudentPassword = async (id) => { await wait(); demoPw[id] = new Date().toISOString(); return 'demo-2345'; };
 export const studentPasswordInfo = async (id) => { await wait(); return demoPw[id] || null; };
+
+export const classPasswordCounts = async (sessionId) => { await wait(); const l = students.filter((x) => x.status !== 'inactive' && (!sessionId || x.session_id === sessionId)); return { total: l.length, without_password: l.filter((x) => !demoPw[x.id]).length }; };
+export const classSetPasswords = async (sessionId, onlyMissing) => {
+  await wait();
+  const l = students.filter((x) => x.status !== 'inactive' && (!sessionId || x.session_id === sessionId) && (!onlyMissing || !demoPw[x.id]));
+  return l.map((x, i) => { demoPw[x.id] = new Date().toISOString(); return { student_id: x.id, full_name: x.full_name, phone: x.phone, password: 'k7m' + (i % 10) + '-x4n2' }; });
+};
+export const studentChangePassword = async (token, current, next) => {
+  await wait();
+  if (String(current).toLowerCase().replace(/[\s-]/g, '') !== 'demo2345') throw Object.assign(new Error('wrong_password'), { status: 403 });
+  if (String(next).length < 8 || /^\d+$/.test(next)) throw Object.assign(new Error('weak_password'), { status: 400 });
+  return { ok: true };
+};

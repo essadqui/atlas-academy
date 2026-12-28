@@ -1,14 +1,16 @@
 import { navigate } from '../lib/router';
 import { useMemo, useState } from 'react';
-import { Search, UserPlus, Pencil, Trash2, ArrowUpRight, AlertTriangle, RefreshCw, X, Loader } from 'lucide-react';
+import { KeyRound, Search, UserPlus, Pencil, Trash2, ArrowUpRight, AlertTriangle, RefreshCw, X, Loader } from 'lucide-react';
 import { Card, StatusBadge, Skeleton, Select } from './ui';
 import StudentModal from './StudentModal';
 import AddStudentModal from './AddStudentModal';
+import BulkPasswords from './BulkPasswords';
 import { useLive } from '../lib/useLive';
 import { fetchStudents, deleteStudent } from '../lib/db';
 import { TRACKS, trackLabel } from '../timetableData';
 import { useToast } from '../lib/toast';
 import { useLang } from '../lib/lang';
+import { useAuth } from '../lib/auth';
 
 const TABLES = ['students', 'payments'];
 const PAY = ['Paid', 'Partial', 'Pending', 'Overdue'];
@@ -48,6 +50,8 @@ export default function Students() {
   const [viewId, setViewId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [bulk, setBulk] = useState(false);
+  const { isTeacher } = useAuth();
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,7 +80,10 @@ export default function Students() {
           <h1 className="text-2xl font-semibold tracking-tight">{st.pageTitle}</h1>
           <p className="mt-1 text-sm text-slate-500">{st.pageSub}</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          {!isTeacher && <button onClick={() => setBulk(true)} className="inline-flex items-center gap-2 rounded-lg border border-line bg-white px-4 py-2 text-sm font-medium transition-colors hover:bg-slate-50"><KeyRound size={16} />{t.bp.open}</button>}
         <button onClick={() => setAdding(true)} className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm shadow-brand/30 transition-all hover:-translate-y-px hover:bg-indigo-600 hover:shadow-md"><UserPlus size={16} />{st.addStudent}</button>
+        </div>
       </div>
 
       <Card className="p-4">
@@ -157,6 +164,7 @@ export default function Students() {
       )}
 
       {viewing && <StudentModal student={viewing} onClose={() => setViewId(null)} onChanged={reload} />}
+      {bulk && <BulkPasswords onClose={() => setBulk(false)} />}
       {adding && <AddStudentModal onClose={() => setAdding(false)} onSaved={reload} />}
       {editing && <AddStudentModal student={editing} onClose={() => setEditing(null)} onSaved={reload} />}
       {deleting && <ConfirmDelete s={deleting} busy={busy} onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />}

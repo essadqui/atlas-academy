@@ -241,3 +241,9 @@ The first page now has two tabs: **Staff** and **Student**. A student types thei
 * **Create the password**: open the student's page (click the name in Students) and click **Student password**. A strong password such as `k7mp-x4n2` is generated and shown **once**; copy it or send it on WhatsApp. Only a bcrypt hash is stored, so nobody (not even you) can read it again. **Reset password** makes a new one and the old one stops working. Only admin and office staff can do this; teachers cannot.
 * Security: names are not secret, so the password is what protects the page. After 8 wrong tries for a name the name is locked for 15 minutes. Unknown names and wrong passwords get the same message. Inactive students cannot sign in. If two students have exactly the same name, the password decides who signs in. The session lasts 14 days.
 * The phone number + WhatsApp code login (migration 016) still exists on `/me` as a second way in, but it needs an approved WhatsApp template. The name + password way needs nothing from Meta.
+
+## Passwords for a whole class and changing your own password (migration 018)
+
+* **Run `supabase/migration-018-passwords-bulk.sql` once** (after 017), then `notify pgrst, 'reload schema';`. Upload `src`, `api`, `supabase`, `vercel.json`, `README.md` together.
+* **Students page → "Passwords for a class"** (admin and office staff, not teachers): choose a class (or all students), keep "Only students without a password" ticked, press Generate. The list appears **once**: Copy all, Print list (one slip per student, to cut out), or a WhatsApp link per student. Only a hash is stored, so a lost password cannot be shown again; reset it from the student page.
+* **Student portal → "Change password"**: current password + new one twice (8+ characters, not only digits, not the name). Wrong attempts count toward the same 8-per-15-minutes lock as the sign-in.

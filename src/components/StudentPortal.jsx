@@ -7,6 +7,7 @@ import { studentLoginStart, studentLoginVerify, studentMe } from '../lib/db';
 import { useLang } from '../lib/lang';
 import { studentStore } from '../lib/studentStore';
 import { navigate } from '../lib/router';
+import ChangePassword from './ChangePassword';
 
 const PHONE = /^\+?[0-9 ()-]{8,20}$/;
 const store = studentStore;
@@ -53,6 +54,7 @@ export default function StudentPortal() {
     setBusy(true); setErr('');
     try { const r = await studentLoginVerify(phone.trim(), code.trim()); store.set(r.token); setSid(null); setToken(r.token); } catch (e) { setErr(explain(e)); } finally { setBusy(false); }
   };
+  const [changing, setChanging] = useState(false);
   const logout = () => { store.set(''); setToken(''); setView(null); setStep('phone'); setCode(''); setSid(null); setErr(''); };
 
   if (token) {
@@ -63,10 +65,13 @@ export default function StudentPortal() {
           {view.students.length > 1 ? (<><span className="text-sm text-slate-500">{a.child}</span><select value={view.progress.student.id} onChange={(e) => setSid(e.target.value)} className={inputCls + ' !w-auto'} aria-label={a.child}>{view.students.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select></>)
             : <span className="text-sm text-slate-500">{a.hello} {view.progress.student.full_name.split(' ')[0]}</span>}
         </div>
-        <button onClick={logout} className={btnGhost}><LogOut size={15} />{a.logout}</button>
+        <div className="flex gap-2">
+          <button onClick={() => setChanging(true)} className={btnGhost}><KeyRound size={15} />{t.cp.open}</button>
+          <button onClick={logout} className={btnGhost}><LogOut size={15} />{a.logout}</button>
+        </div>
       </div>
     );
-    return <ProgressView d={view.progress} top={top} />;
+    return (<><ProgressView d={view.progress} top={top} />{changing && <ChangePassword token={token} studentId={view.progress.student.id} onClose={() => setChanging(false)} />}</>);
   }
 
   return (

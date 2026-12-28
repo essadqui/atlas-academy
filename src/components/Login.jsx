@@ -50,7 +50,7 @@ export default function Login({ go }) {
       navigate('/me');
     } catch (err) {
       const m = String(err?.message || '');
-      setError(/too_many/.test(m) ? t.sl.many : err?.status === 404 || /api_404/.test(m) ? t.sl.noApi : err?.status === 401 || /wrong_login/.test(m) ? t.sl.wrong : t.sl.errGeneric);
+      setError(/too_many/.test(m) ? t.sl.many : err?.status === 404 || /api_404/.test(m) ? t.sl.noApi : err?.status === 401 || /wrong_login/.test(m) ? t.sl.wrong : /migration_missing/.test(m) ? t.sl.errMigration : /server_not_configured|server_key_invalid/.test(m) ? t.sl.errServer : t.sl.errGeneric + (err?.detail ? ' (' + err.detail + ')' : ' (' + m.slice(0, 60) + ')'));
     } finally { setBusy(false); }
   };
   const switchTo = (w) => { setWho(w); setError(''); };
