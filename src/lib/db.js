@@ -356,3 +356,7 @@ export const studentPasswordLogin = (name, password) => studentApi('/api/student
 /** staff: creates or resets a student's password and returns it ONCE (only a hash is stored) */
 export const setStudentPassword = async (id) => must(await supabase.rpc('student_set_password', { p_student: id }));
 export const studentPasswordInfo = async (id) => must(await supabase.rpc('student_password_info', { p_student: id }));
+export const classPasswordCounts = async (sessionId) => { const r = must(await supabase.rpc('class_password_counts', { p_session: sessionId })); return r[0] || { total: 0, without_password: 0 }; };
+/** staff: passwords for a whole class (null = every student); only_missing keeps the existing ones. The clear text comes back ONCE. */
+export const classSetPasswords = async (sessionId, onlyMissing) => must(await supabase.rpc('class_set_passwords', { p_session: sessionId, p_only_missing: onlyMissing }));
+export const studentChangePassword = (token, current, next, studentId) => studentApi('/api/student-password', { current, next, ...(studentId ? { studentId } : {}) }, token);
